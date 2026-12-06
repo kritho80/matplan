@@ -6,12 +6,24 @@ import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { parseItemLine } from "@/lib/items";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
-import type { ItemStatus, MealEntry, Member, Product, ShoppingItem } from "@/lib/types";
+import type {
+  ItemStatus,
+  MealEntry,
+  Member,
+  Product,
+  ShoppingItem,
+} from "@/lib/types";
 import { ProductSuggestions } from "@/components/product-picker";
 import { ProductForm } from "@/components/product-form";
 import { ProductThumb } from "@/components/product-thumb";
 import { itemCategory, productLabel, productSubtitle } from "@/lib/products";
-import { CATEGORY_BY_ID, STORE_CATEGORIES, categoryOrder, isCategoryId, type StoreCategoryId } from "@/lib/categories";
+import {
+  CATEGORY_BY_ID,
+  STORE_CATEGORIES,
+  categoryOrder,
+  isCategoryId,
+  type StoreCategoryId,
+} from "@/lib/categories";
 
 const ITEM_SELECT = "*, product:products(*)";
 
@@ -44,33 +56,59 @@ export default function ShoppingListPage() {
     productsRef.current = products;
   }, [products]);
 
-  const membersById = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members]);
+  const membersById = useMemo(
+    () => Object.fromEntries(members.map((m) => [m.id, m])),
+    [members],
+  );
 
   const loadMeals = useCallback(async (ids: string[]) => {
     if (!ids.length) return;
-    const { data } = await getSupabase().from("meal_entries").select("id,title,date").in("id", ids);
-    setMeals((prev) => ({ ...prev, ...Object.fromEntries(((data as MealInfo[]) ?? []).map((m) => [m.id, m])) }));
+    const { data } = await getSupabase()
+      .from("meal_entries")
+      .select("id,title,date")
+      .in("id", ids);
+    setMeals((prev) => ({
+      ...prev,
+      ...Object.fromEntries(((data as MealInfo[]) ?? []).map((m) => [m.id, m])),
+    }));
   }, []);
 
   const rememberProducts = useCallback((rows: ShoppingItem[]) => {
-    const found = rows.filter((r) => r.product).map((r) => [r.product!.id, r.product!] as const);
-    if (found.length) setProducts((prev) => ({ ...prev, ...Object.fromEntries(found) }));
+    const found = rows
+      .filter((r) => r.product)
+      .map((r) => [r.product!.id, r.product!] as const);
+    if (found.length)
+      setProducts((prev) => ({ ...prev, ...Object.fromEntries(found) }));
   }, []);
 
   // Sanntidsrader har ikke produktet med, så vi henter de vi mangler.
   const loadProducts = useCallback(async (ids: string[]) => {
     if (!ids.length) return;
-    const { data } = await getSupabase().from("products").select("*").in("id", ids);
-    setProducts((prev) => ({ ...prev, ...Object.fromEntries(((data as Product[]) ?? []).map((p) => [p.id, p])) }));
+    const { data } = await getSupabase()
+      .from("products")
+      .select("*")
+      .in("id", ids);
+    setProducts((prev) => ({
+      ...prev,
+      ...Object.fromEntries(((data as Product[]) ?? []).map((p) => [p.id, p])),
+    }));
   }, []);
 
   const load = useCallback(async () => {
-    const { data } = await getSupabase().from("shopping_items").select(ITEM_SELECT).eq("family_id", family.id).order("created_at");
+    const { data } = await getSupabase()
+      .from("shopping_items")
+      .select(ITEM_SELECT)
+      .eq("family_id", family.id)
+      .order("created_at");
     const list = (data as ShoppingItem[]) ?? [];
     rememberProducts(list);
     setItems(list);
     setLoading(false);
-    await loadMeals([...new Set(list.map((i) => i.meal_entry_id).filter((x): x is string => !!x))]);
+    await loadMeals([
+      ...new Set(
+        list.map((i) => i.meal_entry_id).filter((x): x is string => !!x),
+      ),
+    ]);
   }, [family.id, loadMeals, rememberProducts]);
 
   useEffect(() => {
@@ -85,8 +123,17 @@ export default function ShoppingListPage() {
       .channel(`items:${family.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "shopping_items", filter: `family_id=eq.${family.id}` },
-        (payload: { eventType: string; new: ShoppingItem; old: { id: string } }) => {
+        {
+          event: "*",
+          schema: "public",
+          table: "shopping_items",
+          filter: `family_id=eq.${family.id}`,
+        },
+        (payload: {
+          eventType: string;
+          new: ShoppingItem;
+          old: { id: string };
+        }) => {
           if (payload.eventType === "DELETE") {
             setItems((prev) => prev.filter((i) => i.id !== payload.old.id));
           } else {
@@ -99,7 +146,8 @@ export default function ShoppingListPage() {
               return copy;
             });
             if (row.meal_entry_id) loadMeals([row.meal_entry_id]);
-            if (row.product_id && !productsRef.current[row.product_id]) loadProducts([row.product_id]);
+            if (row.product_id && !productsRef.current[row.product_id])
+              loadProducts([row.product_id]);
           }
         },
       )
@@ -121,12 +169,22 @@ export default function ShoppingListPage() {
   }
 
   async function addText() {
-    const parsed = text.split("\n").map(parseItemLine).filter((x): x is NonNullable<typeof x> => !!x);
+    const parsed = text
+      .split("\n")
+      .map(parseItemLine)
+      .filter((x): x is NonNullable<typeof x> => !!x);
     if (!parsed.length) return;
     setText("");
     const { data } = await getSupabase()
       .from("shopping_items")
-      .insert(parsed.map((p) => ({ ...p, category: itemCategory(p.name), family_id: family.id, added_by: me.id })))
+      .insert(
+        parsed.map((p) => ({
+          ...p,
+          category: itemCategory(p.name),
+          family_id: family.id,
+          added_by: me.id,
+        })),
+      )
       .select("*");
     if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
   }
@@ -141,7 +199,14 @@ export default function ShoppingListPage() {
     setProducts((prev) => ({ ...prev, [p.id]: p }));
     const { data } = await getSupabase()
       .from("shopping_items")
-      .insert({ name: productLabel(p), quantity, product_id: p.id, category: itemCategory(p.name, p), family_id: family.id, added_by: me.id })
+      .insert({
+        name: productLabel(p),
+        quantity,
+        product_id: p.id,
+        category: itemCategory(p.name, p),
+        family_id: family.id,
+        added_by: me.id,
+      })
       .select("*");
     if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
   }
@@ -152,21 +217,33 @@ export default function ShoppingListPage() {
       checked_by: status === "needed" ? null : me.id,
       checked_at: status === "needed" ? null : new Date().toISOString(),
     };
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
-    const { error } = await getSupabase().from("shopping_items").update(patch).eq("id", item.id);
+    setItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, ...patch } : i)),
+    );
+    const { error } = await getSupabase()
+      .from("shopping_items")
+      .update(patch)
+      .eq("id", item.id);
     if (error) load();
   }
 
   /** Butikkategorien til en vare: lagret kategori, ellers gjettet ut fra produkt/navn. */
   const categoryOf = useCallback(
     (i: ShoppingItem): StoreCategoryId =>
-      isCategoryId(i.category) ? i.category : itemCategory(i.name, i.product_id ? products[i.product_id] : null),
+      isCategoryId(i.category)
+        ? i.category
+        : itemCategory(i.name, i.product_id ? products[i.product_id] : null),
     [products],
   );
 
   async function setCategory(item: ShoppingItem, category: StoreCategoryId) {
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, category } : i)));
-    const { error } = await getSupabase().from("shopping_items").update({ category }).eq("id", item.id);
+    setItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, category } : i)),
+    );
+    const { error } = await getSupabase()
+      .from("shopping_items")
+      .update({ category })
+      .eq("id", item.id);
     if (error) load();
   }
 
@@ -177,7 +254,11 @@ export default function ShoppingListPage() {
 
   async function clearDone() {
     const ids = items.filter((i) => i.status !== "needed").map((i) => i.id);
-    if (!ids.length || !confirm(`Fjerne ${ids.length} avkryssede varer fra listen?`)) return;
+    if (
+      !ids.length ||
+      !confirm(`Fjerne ${ids.length} avkryssede varer fra listen?`)
+    )
+      return;
     setItems((prev) => prev.filter((i) => i.status === "needed"));
     await getSupabase().from("shopping_items").delete().in("id", ids);
   }
@@ -185,41 +266,59 @@ export default function ShoppingListPage() {
   const needed = items.filter((i) => i.status === "needed");
   const done = items.filter((i) => i.status !== "needed");
 
-  const groups = useMemo(() => {
-    if (grouping === "all") return [{ key: "all", title: null as string | null, items: needed }];
-    if (grouping === "store") {
-      const byCat = new Map<StoreCategoryId, ShoppingItem[]>();
-      for (const i of needed) {
-        const c = categoryOf(i);
-        byCat.set(c, [...(byCat.get(c) ?? []), i]);
+  const groupItems = useCallback(
+    (list: ShoppingItem[]) => {
+      const needed = list;
+      if (grouping === "all")
+        return [{ key: "all", title: null as string | null, items: needed }];
+      if (grouping === "store") {
+        const byCat = new Map<StoreCategoryId, ShoppingItem[]>();
+        for (const i of needed) {
+          const c = categoryOf(i);
+          byCat.set(c, [...(byCat.get(c) ?? []), i]);
+        }
+        return [...byCat.entries()]
+          .sort(([a], [b]) => categoryOrder(a) - categoryOrder(b))
+          .map(([c, list]) => ({
+            key: c,
+            title: `${CATEGORY_BY_ID[c].emoji} ${CATEGORY_BY_ID[c].label}`,
+            items: [...list].sort((x, y) => x.name.localeCompare(y.name, "nb")),
+          }));
       }
-      return [...byCat.entries()]
-        .sort(([a], [b]) => categoryOrder(a) - categoryOrder(b))
-        .map(([c, list]) => ({
-          key: c,
-          title: `${CATEGORY_BY_ID[c].emoji} ${CATEGORY_BY_ID[c].label}`,
-          items: [...list].sort((x, y) => x.name.localeCompare(y.name, "nb")),
+      const byMeal = new Map<string, ShoppingItem[]>();
+      for (const i of needed) {
+        const k = i.meal_entry_id ?? "none";
+        byMeal.set(k, [...(byMeal.get(k) ?? []), i]);
+      }
+      return [...byMeal.entries()]
+        .sort(([a], [b]) => {
+          if (a === "none") return 1;
+          if (b === "none") return -1;
+          return (meals[a]?.date ?? "").localeCompare(meals[b]?.date ?? "");
+        })
+        .map(([k, list]) => ({
+          key: k,
+          title: k === "none" ? "Andre varer" : mealLabel(meals[k]),
+          items: list,
         }));
-    }
-    const byMeal = new Map<string, ShoppingItem[]>();
-    for (const i of needed) {
-      const k = i.meal_entry_id ?? "none";
-      byMeal.set(k, [...(byMeal.get(k) ?? []), i]);
-    }
-    return [...byMeal.entries()]
-      .sort(([a], [b]) => {
-        if (a === "none") return 1;
-        if (b === "none") return -1;
-        return (meals[a]?.date ?? "").localeCompare(meals[b]?.date ?? "");
-      })
-      .map(([k, list]) => ({ key: k, title: k === "none" ? "Andre varer" : mealLabel(meals[k]), items: list }));
-  }, [grouping, needed, meals, categoryOf]);
+    },
+    [grouping, meals, categoryOf],
+  );
+  const groups = useMemo(() => groupItems(needed), [groupItems, needed]);
+  // «Har / handlet» grupperes på samme måte som listen over
+  const doneGroups = useMemo(() => groupItems(done), [groupItems, done]);
 
   return (
     <>
       <PageHeader
         title="Handleliste"
-        subtitle={loading ? "Laster …" : needed.length ? `${needed.length} varer igjen` : "Alt er handlet 🎉"}
+        subtitle={
+          loading
+            ? "Laster …"
+            : needed.length
+              ? `${needed.length} varer igjen`
+              : "Alt er handlet 🎉"
+        }
       />
 
       <form onSubmit={addItem} className="flex gap-2 px-4 pt-3">
@@ -231,14 +330,22 @@ export default function ShoppingListPage() {
           enterKeyHint="done"
           aria-label="Legg til vare eller søk etter produkt"
         />
-        <button className="btn-primary px-5" disabled={!text.trim()} aria-label="Legg til">
+        <button
+          className="btn-primary px-5"
+          disabled={!text.trim()}
+          aria-label="Legg til"
+        >
           +
         </button>
       </form>
 
       {newProductName !== null ? (
         <div className="px-4 pt-2">
-          <ProductForm initialName={newProductName} onSaved={addProduct} onCancel={() => setNewProductName(null)} />
+          <ProductForm
+            initialName={newProductName}
+            onSaved={addProduct}
+            onCancel={() => setNewProductName(null)}
+          />
         </div>
       ) : (
         typed &&
@@ -262,7 +369,11 @@ export default function ShoppingListPage() {
             className={`rounded-lg py-2 ${grouping === g ? "bg-white shadow-sm" : "text-stone-600"}`}
             onClick={() => setGrouping(g)}
           >
-            {g === "all" ? "Alle varer" : g === "store" ? "I butikken" : "Per middag"}
+            {g === "all"
+              ? "Alle varer"
+              : g === "store"
+                ? "I butikken"
+                : "Per middag"}
           </button>
         ))}
       </div>
@@ -270,26 +381,46 @@ export default function ShoppingListPage() {
       <div className="space-y-4 px-4 pt-4">
         {groups.map((g) => (
           <section key={g.key}>
-            {g.title && <h2 className="mb-1 px-1 text-sm font-semibold text-stone-500">{g.title}</h2>}
+            {g.title && (
+              <h2 className="mb-1 px-1 text-sm font-semibold text-stone-500">
+                {g.title}
+              </h2>
+            )}
             {g.items.length > 0 ? (
               <ul className="card divide-y divide-stone-100">
                 {g.items.map((item) => (
                   <ItemRow
                     key={item.id}
                     item={item}
-                    meal={grouping === "all" && item.meal_entry_id ? meals[item.meal_entry_id] : undefined}
-                    product={item.product_id ? products[item.product_id] : undefined}
-                    category={grouping === "store" ? categoryOf(item) : undefined}
+                    meal={
+                      grouping === "all" && item.meal_entry_id
+                        ? meals[item.meal_entry_id]
+                        : undefined
+                    }
+                    product={
+                      item.product_id ? products[item.product_id] : undefined
+                    }
+                    category={
+                      grouping === "store" ? categoryOf(item) : undefined
+                    }
                     onCategory={(c) => setCategory(item, c)}
-                    addedBy={item.added_by ? membersById[item.added_by] : undefined}
-                    checkedBy={item.checked_by ? membersById[item.checked_by] : undefined}
+                    addedBy={
+                      item.added_by ? membersById[item.added_by] : undefined
+                    }
+                    checkedBy={
+                      item.checked_by ? membersById[item.checked_by] : undefined
+                    }
                     onStatus={(s) => setStatus(item, s)}
                     onRemove={() => removeItem(item)}
                   />
                 ))}
               </ul>
             ) : (
-              !loading && <p className="py-6 text-center text-stone-400">Ingen varer på listen.</p>
+              !loading && (
+                <p className="py-6 text-center text-stone-400">
+                  Ingen varer på listen.
+                </p>
+              )
             )}
           </section>
         ))}
@@ -297,28 +428,61 @@ export default function ShoppingListPage() {
         {done.length > 0 && (
           <section>
             <div className="mb-1 flex items-center justify-between px-1">
-              <button className="text-sm font-semibold text-stone-500" onClick={() => setShowDone(!showDone)}>
+              <button
+                className="text-sm font-semibold text-stone-500"
+                onClick={() => setShowDone(!showDone)}
+              >
                 {showDone ? "▾" : "▸"} Har / handlet ({done.length})
               </button>
-              <button className="btn-ghost py-1 text-red-600" onClick={clearDone}>
+              <button
+                className="btn-ghost py-1 text-red-600"
+                onClick={clearDone}
+              >
                 Tøm
               </button>
             </div>
             {showDone && (
-              <ul className="card divide-y divide-stone-100">
-                {done.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    meal={item.meal_entry_id ? meals[item.meal_entry_id] : undefined}
-                    product={item.product_id ? products[item.product_id] : undefined}
-                    addedBy={item.added_by ? membersById[item.added_by] : undefined}
-                    checkedBy={item.checked_by ? membersById[item.checked_by] : undefined}
-                    onStatus={(s) => setStatus(item, s)}
-                    onRemove={() => removeItem(item)}
-                  />
+              <div className="space-y-3">
+                {doneGroups.map((g) => (
+                  <div key={g.key}>
+                    {g.title && (
+                      <h3 className="mb-1 px-1 text-xs font-semibold text-stone-400">
+                        {g.title}
+                      </h3>
+                    )}
+                    <ul className="card divide-y divide-stone-100">
+                      {g.items.map((item) => (
+                        <ItemRow
+                          key={item.id}
+                          item={item}
+                          meal={
+                            grouping !== "meal" && item.meal_entry_id
+                              ? meals[item.meal_entry_id]
+                              : undefined
+                          }
+                          product={
+                            item.product_id
+                              ? products[item.product_id]
+                              : undefined
+                          }
+                          addedBy={
+                            item.added_by
+                              ? membersById[item.added_by]
+                              : undefined
+                          }
+                          checkedBy={
+                            item.checked_by
+                              ? membersById[item.checked_by]
+                              : undefined
+                          }
+                          onStatus={(s) => setStatus(item, s)}
+                          onRemove={() => removeItem(item)}
+                        />
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
         )}
@@ -357,7 +521,11 @@ function ItemRow({
         aria-label={isDone ? `Angre ${item.name}` : `Handlet ${item.name}`}
         onClick={() => onStatus(isDone ? "needed" : "bought")}
         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-white ${
-          isDone ? (item.status === "have" ? "border-sky-500 bg-sky-500" : "border-brand-600 bg-brand-600") : "border-stone-300"
+          isDone
+            ? item.status === "have"
+              ? "border-sky-500 bg-sky-500"
+              : "border-brand-600 bg-brand-600"
+            : "border-stone-300"
         }`}
       >
         {isDone && "✓"}
@@ -367,18 +535,35 @@ function ItemRow({
           <ProductThumb product={product} size={36} />
         </span>
       )}
-      <div className="min-w-0 flex-1" onClick={() => onStatus(isDone ? "needed" : "bought")}>
-        <div className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}>
-          {item.quantity && <span className="text-stone-500">{item.quantity} </span>}
+      <div
+        className="min-w-0 flex-1"
+        onClick={() => onStatus(isDone ? "needed" : "bought")}
+      >
+        <div
+          className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}
+        >
+          {item.quantity && (
+            <span className="text-stone-500">{item.quantity} </span>
+          )}
           {item.name}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
-          {product && productSubtitle(product) && <span>{productSubtitle(product)}</span>}
+          {product && productSubtitle(product) && (
+            <span>{productSubtitle(product)}</span>
+          )}
           {meal && <span>🍽 {meal.title}</span>}
-          {isDone && checkedBy && <span>{item.status === "have" ? "Har allerede" : "Handlet"} · {checkedBy.display_name}</span>}
+          {isDone && checkedBy && (
+            <span>
+              {item.status === "have" ? "Har allerede" : "Handlet"} ·{" "}
+              {checkedBy.display_name}
+            </span>
+          )}
           {!isDone && addedBy && (
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full" style={{ background: addedBy.color }} />
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ background: addedBy.color }}
+              />
               {addedBy.display_name}
             </span>
           )}
@@ -386,7 +571,10 @@ function ItemRow({
       </div>
       {category && onCategory && !isDone && (
         <label className="relative shrink-0" title="Endre kategori">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-sm" aria-hidden>
+          <span
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-sm"
+            aria-hidden
+          >
             {CATEGORY_BY_ID[category].emoji}
           </span>
           <select
@@ -404,11 +592,18 @@ function ItemRow({
         </label>
       )}
       {isDone ? (
-        <button className="btn-ghost py-1 text-stone-400" onClick={onRemove} aria-label={`Fjern ${item.name}`}>
+        <button
+          className="btn-ghost py-1 text-stone-400"
+          onClick={onRemove}
+          aria-label={`Fjern ${item.name}`}
+        >
           ✕
         </button>
       ) : (
-        <button className="rounded-full border border-sky-200 px-3 py-1 text-xs font-medium text-sky-700 active:bg-sky-50" onClick={() => onStatus("have")}>
+        <button
+          className="rounded-full border border-sky-200 px-3 py-1 text-xs font-medium text-sky-700 active:bg-sky-50"
+          onClick={() => onStatus("have")}
+        >
           Har
         </button>
       )}
