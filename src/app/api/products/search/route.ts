@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cacheLife } from "next/cache";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import type { ExternalProduct } from "@/lib/products";
 import type { ProductUnit } from "@/lib/types";
@@ -39,7 +38,7 @@ function getKey() {
 /**
  * Søker i Kassalapp (kassal.app) og returnerer produkter i vårt format.
  * Nøkkelen KASSALAPP_API_KEY ligger bare på serveren. Uten nøkkel svarer vi med en tom liste.
- * Svar mellomlagres et døgn per søkeord, så samme søk ikke bruker av kvoten igjen.
+ * Vellykkede svar mellomlagres et døgn per søkeord, så samme søk ikke bruker av kvoten igjen.
  */
 export async function GET(request: NextRequest) {
   const q = (request.nextUrl.searchParams.get("q") ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -69,10 +68,21 @@ export async function GET(request: NextRequest) {
   }
 }
 
-async function searchKassal(q: string): Promise<ExternalProduct[]> {
-  "use cache";
-  cacheLife("days");
+// Mellomlager per serverinstans. Bare vellykkede svar lagres, så feil (f.eks. 401/429) prøves på nytt.
+// Ikke "use cache": feil som kastes derfra pakkes inn og mister status-koden.
+const CACHE_MS = 24 * 60 * 60 * 1000;
+const cache = new Map<string, { at: number; products: ExternalProduct[] }>();
 
+async function searchKassal(q: string): Promise<ExternalProduct[]> {
+  const hit = cache.get(q);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.products;
+  const products = await fetchKassal(q);
+  if (cache.size > 1000) cache.delete(cache.keys().next().value!);
+  cache.set(q, { at: Date.now(), products });
+  return products;
+}
+
+async function fetchKassal(q: string): Promise<ExternalProduct[]> {
   if (!takeSlot()) throw new KassalError(0);
   const isEan = /^\d{8,14}$/.test(q);
   const url = isEan
