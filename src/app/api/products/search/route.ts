@@ -9,7 +9,8 @@ import type { ProductUnit } from "@/lib/types";
  */
 export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
-  const key = process.env.KASSALAPP_API_KEY;
+  // Tål mellomrom og «Bearer » limt inn sammen med nøkkelen.
+  const key = process.env.KASSALAPP_API_KEY?.trim().replace(/^Bearer\s+/i, "").replace(/^["']|["']$/g, "");
   if (!key || q.length < 2) return NextResponse.json({ products: [], enabled: !!key });
 
   const supabase = await createSupabaseServer();
