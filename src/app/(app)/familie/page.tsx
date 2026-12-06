@@ -7,6 +7,7 @@ import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { MemberSheet } from "@/components/member-sheet";
 import { SetPin } from "@/components/set-pin";
+import { StaplesEditor } from "@/components/staples-editor";
 import { ROLE_LABEL, type Member } from "@/lib/types";
 
 type Invite = { id: string; token: string; role: string; expires_at: string };
@@ -185,6 +186,11 @@ function FamilyPageInner() {
               />
             </div>
           </div>
+        </section>
+
+        <section>
+          <h2 className="mb-2 font-semibold">Basisvarer</h2>
+          <StaplesEditor />
         </section>
 
         <section className="pb-6">

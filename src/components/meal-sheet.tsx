@@ -9,6 +9,8 @@ import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type ItemStatus, type MealEntry, type ShoppingItem } from "@/lib/types";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { itemCategory } from "@/lib/products";
+import { isStaple, loadStaples } from "@/lib/staples";
+import type { FamilyStaple } from "@/lib/types";
 import { itemToDraft, toDraft, loadDishes, loadSharedDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
 
 type Props = {
@@ -37,7 +39,18 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
   const [notes, setNotes] = useState(meal?.notes ?? "");
   // Varene som hører til middagen. Linjer med itemId ligger allerede på handlelisten.
   const [original, setOriginal] = useState<ShoppingItem[]>([]);
-  const [lines, setLines] = useState<IngredientDraft[]>([]);
+  const [lines, setLinesState] = useState<IngredientDraft[]>([]);
+  const [staples, setStaples] = useState<FamilyStaple[]>([]);
+
+  // Nye linjer som er basisvarer merkes «Har» (kan endres før lagring)
+  function setLines(next: IngredientDraft[] | ((prev: IngredientDraft[]) => IngredientDraft[])) {
+    setLinesState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      return value.map((l) =>
+        l.stapleChecked ? l : { ...l, stapleChecked: true, pantry: l.pantry || (!l.itemId && isStaple(staples, l)) },
+      );
+    });
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +60,10 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [saveToBank, setSaveToBank] = useState(false);
   const [bankKind, setBankKind] = useState<DishKind>("recipe");
+
+  useEffect(() => {
+    loadStaples(family.id).then(setStaples);
+  }, [family.id]);
 
   useEffect(() => {
     // Egne retter først, så fellesbanken (uten retter vi allerede har kopiert)
@@ -65,7 +82,7 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
       .order("created_at")
       .then(({ data }: { data: ShoppingItem[] | null }) => {
         setOriginal(data ?? []);
-        setLines((prev) => [...(data ?? []).map(itemToDraft), ...prev.filter((l) => !l.itemId)]);
+        setLinesState((prev) => [...(data ?? []).map(itemToDraft), ...prev.filter((l) => !l.itemId)]);
       });
   }, [meal]);
 

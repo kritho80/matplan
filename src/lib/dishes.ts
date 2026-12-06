@@ -97,6 +97,8 @@ export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry
   status?: ItemStatus;
   /** Linjen kom fra valgt rett (fjernes hvis retten velges bort). */
   fromDish?: string;
+  /** Allerede sjekket mot basisvarene (så «Har» ikke settes på nytt etter at du har endret den). */
+  stapleChecked?: boolean;
 };
 
 /** En vare på handlelisten som ingredienslinje. «Har» = status have. */

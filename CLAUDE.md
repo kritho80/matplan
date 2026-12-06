@@ -25,6 +25,7 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - `products.kind`: `generic` = vare uten merke/leverandør (f.eks. «Lettmelk»), som vi eier dataene til selv; `branded` = merkevare (ofte fra Kassalapp). Generelle varer er seedet i migrasjonen `generic_products` (created_by null → bare app-admin endrer). Søk viser generelle først.
 - Kassalapp-søk går via `src/app/api/products/search/route.ts` med `KASSALAPP_API_KEY` (bare på serveren). Uten nøkkel søkes det bare i eget register. Valgt treff lagres i `products` (gjenbrukes på EAN).
 - Butikkategorier: `src/lib/categories.ts` (id-er i butikkrekkefølge + `guessCategory()` ut fra navn/produktkategori). `products.category` og `shopping_items.category` lagrer kategori-id-en.
+- Basisvarer: `family_staples` per husstand. Global standardliste = `products.staple_default` (generelle varer). `ensure_family_staples(fid)` kopierer standardlisten inn første gang (flagg i `families.settings.staples_initialized`). Ingredienser som matcher (`isStaple()` i `src/lib/staples.ts`) merkes «Har» når de legges på en middag.
 - Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
 
 ## Mobil først

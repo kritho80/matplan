@@ -59,12 +59,14 @@ export function ProductSuggestions({
   onFreeText,
   onNewProduct,
   freeTextLabel,
+  hideNewProduct,
 }: {
   q: string;
   onPick: (p: Product) => void;
   onFreeText: (text: string) => void;
   onNewProduct: (name: string) => void;
   freeTextLabel?: (term: string) => string;
+  hideNewProduct?: boolean;
 }) {
   const { local, external, loading, storeNote } = useProductSearch(q);
   const [saving, setSaving] = useState<string | null>(null);
@@ -121,11 +123,13 @@ export function ProductSuggestions({
         {term.length >= 2 && loading && local.length === 0 && external.length === 0 && (
           <li className="px-3 py-3 text-sm text-stone-500">Søker …</li>
         )}
-        <li>
-          <button type="button" className="w-full px-3 py-3 text-left text-sm font-medium text-brand-700" onClick={() => onNewProduct(term)}>
-            + Legg til «{term}» som nytt produkt
-          </button>
-        </li>
+        {!hideNewProduct && (
+          <li>
+            <button type="button" className="w-full px-3 py-3 text-left text-sm font-medium text-brand-700" onClick={() => onNewProduct(term)}>
+              + Legg til «{term}» som nytt produkt
+            </button>
+          </li>
+        )}
         <li>
           <button type="button" className="w-full px-3 py-3 text-left text-sm text-stone-600" onClick={() => onFreeText(term)}>
             {freeTextLabel ? freeTextLabel(term) : `Bruk «${term}» som tekst uten produkt`}

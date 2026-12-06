@@ -123,8 +123,21 @@ export type Product = {
   description: string | null;
   source: ProductSource;
   kind: ProductKind;
+  /** Med i den globale standardlisten for basisvarer. */
+  staple_default: boolean;
   external_id: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
+};
+
+/** Husstandens basisvarer (salt, pepper …): merkes «Har» automatisk når de er ingredienser. */
+export type FamilyStaple = {
+  id: string;
+  family_id: string;
+  name: string;
+  product_id: string | null;
+  product?: Product | null;
+  created_by: string | null;
+  created_at: string;
 };

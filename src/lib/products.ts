@@ -23,7 +23,7 @@ export const ALLERGENS = [
 export const UNITS: ProductUnit[] = ["g", "kg", "ml", "cl", "dl", "l", "stk"];
 
 /** Produkt fra et eksternt register (f.eks. Kassalapp) som ennå ikke er lagret hos oss. */
-export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at" | "kind"> & { price?: number | null; store?: string | null };
+export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at" | "kind" | "staple_default"> & { price?: number | null; store?: string | null };
 
 export function formatSize(p: Pick<Product, "amount" | "unit">) {
   if (!p.amount || !p.unit) return null;
