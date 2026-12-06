@@ -334,7 +334,7 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
       setLinesState((prev) =>
         prev.map((l) => {
           const row = l.key && !l.itemId ? ids.get(l.key) : undefined;
-          return row ? { ...l, itemId: row.id, status: row.status } : l;
+          return row ? { ...l, itemId: row.id, status: row.status, pantry: row.status === "have" } : l;
         }),
       );
     }

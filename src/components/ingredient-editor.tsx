@@ -168,13 +168,13 @@ export function IngredientEditor({
                   onClick={() => update(i, { pantry: !row.pantry })}
                   className={`shrink-0 rounded-full border px-2 py-1 text-xs font-medium ${
                     row.pantry
-                      ? "border-sky-500 bg-sky-50 text-sky-700"
+                      ? "border-sky-500 bg-sky-500 text-white"
                       : "border-stone-200 text-stone-400"
                   }`}
-                  title="Har vanligvis – legges på handlelisten som «Har»"
+                  title="Har allerede – legges på handlelisten som «Har»"
                   aria-pressed={row.pantry}
                 >
-                  Har
+                  {row.pantry ? "✓ Har" : "Har"}
                 </button>
                 <button
                   type="button"
