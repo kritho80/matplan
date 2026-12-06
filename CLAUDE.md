@@ -19,6 +19,7 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Skjemaendringer gjøres **alltid** som ny fil i `supabase/migrations/` (`npx supabase migration new <navn>`), aldri ved å endre en migrasjon som er kjørt.
 - Hver tabell med familiedata har `family_id` og RLS via `is_family_member()` / `is_family_admin()` / `is_family_adult()`.
 - Roller: `admin`, `adult`, `child`. Profiler uten innlogging har `user_id = null`.
+- Rettebank: `dishes` (kind `recipe` | `ready_meal`) + `dish_ingredients` (`pantry` = har vanligvis → status `have` på handlelisten). `meal_entries.dish_id` peker på retten; trigger teller `times_used`.
 - Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
 
 ## Mobil først

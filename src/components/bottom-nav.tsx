@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   { href: "/meny", label: "Meny", icon: MenuIcon },
+  { href: "/retter", label: "Retter", icon: BookIcon },
   { href: "/handleliste", label: "Handleliste", icon: ListIcon },
   { href: "/familie", label: "Familie", icon: FamilyIcon },
 ];
@@ -52,6 +53,15 @@ function MenuIcon({ active }: IconProps) {
     <svg {...base(active)}>
       <rect x="3" y="4" width="18" height="17" rx="2" />
       <path d="M3 9h18M8 2v4M16 2v4" />
+    </svg>
+  );
+}
+function BookIcon({ active }: IconProps) {
+  return (
+    <svg {...base(active)}>
+      <path d="M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2z" />
+      <path d="M5 20a2 2 0 0 0 2 1h12v-3" />
+      <path d="M9 7h6M9 10.5h4" />
     </svg>
   );
 }

@@ -34,6 +34,7 @@ export type MealEntry = {
   notes: string | null;
   servings: number | null;
   source: string;
+  dish_id: string | null;
   created_by: string | null;
 };
 
@@ -56,4 +57,36 @@ export const ROLE_LABEL: Record<Role, string> = {
   admin: "Administrator",
   adult: "Voksen",
   child: "Barn",
+};
+
+export type DishKind = "recipe" | "ready_meal";
+
+export type DishIngredient = {
+  id: string;
+  dish_id: string;
+  family_id: string;
+  name: string;
+  quantity: string | null;
+  pantry: boolean;
+  oda_product_id: number | null;
+  position: number;
+};
+
+export type Dish = {
+  id: string;
+  family_id: string;
+  name: string;
+  kind: DishKind;
+  url: string | null;
+  servings: number | null;
+  notes: string | null;
+  tags: string[];
+  times_used: number;
+  last_used_on: string | null;
+  dish_ingredients?: DishIngredient[];
+};
+
+export const DISH_KIND_LABEL: Record<DishKind, string> = {
+  recipe: "Oppskrift",
+  ready_meal: "Ferdigrett",
 };
