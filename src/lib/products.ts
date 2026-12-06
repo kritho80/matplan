@@ -1,5 +1,6 @@
 import { getSupabase } from "@/lib/supabase/client";
 import type { Product, ProductUnit } from "@/lib/types";
+import { CATEGORY_BY_ID, guessCategory, isCategoryId, type StoreCategoryId } from "@/lib/categories";
 
 /** De 14 allergenene som må merkes i Norge/EU. */
 export const ALLERGENS = [
@@ -20,25 +21,6 @@ export const ALLERGENS = [
 ] as const;
 
 export const UNITS: ProductUnit[] = ["g", "kg", "ml", "cl", "dl", "l", "stk"];
-
-export const CATEGORIES = [
-  "Middag og ferdigretter",
-  "Kjøtt",
-  "Kylling og fjærkre",
-  "Fisk og sjømat",
-  "Frukt og grønt",
-  "Meieri og egg",
-  "Ost",
-  "Brød og bakevarer",
-  "Pasta, ris og korn",
-  "Hermetikk og glass",
-  "Sauser og krydder",
-  "Bakevarer og mel",
-  "Frysevarer",
-  "Snacks og godteri",
-  "Drikke",
-  "Annet",
-];
 
 /** Produkt fra et eksternt register (f.eks. Kassalapp) som ennå ikke er lagret hos oss. */
 export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at"> & { price?: number | null; store?: string | null };
@@ -123,4 +105,13 @@ export async function saveExternalProduct(p: ExternalProduct): Promise<Product |
     return { error: error.message };
   }
   return data as Product;
+}
+
+/** Butikkategori for en vare: produktets kategori hvis den finnes, ellers gjettet ut fra navnet. */
+export function itemCategory(name: string, product?: Pick<Product, "category"> | null): StoreCategoryId {
+  return guessCategory(name, product?.category);
+}
+
+export function categoryLabel(category: string | null | undefined) {
+  return isCategoryId(category) ? CATEGORY_BY_ID[category].label : category || null;
 }

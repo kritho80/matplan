@@ -23,6 +23,7 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Fellesbank: `dishes.visibility` = `private` | `global`. Delte retter kan leses av alle innloggede, men bare endres av eierfamilien eller app-admin (`app_admins`-tabellen, `is_app_admin()`). Kopier lagres med `copied_from`.
 - Produktregister: `products` er **globalt** (ingen `family_id`). Alle innloggede leser og legger til, den som la inn eller app-admin endrer, bare app-admin sletter. `dish_ingredients.product_id` og `shopping_items.product_id` peker hit. Unik `ean`.
 - Kassalapp-søk går via `src/app/api/products/search/route.ts` med `KASSALAPP_API_KEY` (bare på serveren). Uten nøkkel søkes det bare i eget register. Valgt treff lagres i `products` (gjenbrukes på EAN).
+- Butikkategorier: `src/lib/categories.ts` (id-er i butikkrekkefølge + `guessCategory()` ut fra navn/produktkategori). `products.category` og `shopping_items.category` lagrer kategori-id-en.
 - Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
 
 ## Mobil først

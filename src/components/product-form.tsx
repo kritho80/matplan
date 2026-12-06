@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
-import { ALLERGENS, CATEGORIES, UNITS } from "@/lib/products";
+import { ALLERGENS, UNITS } from "@/lib/products";
+import { STORE_CATEGORIES, guessCategory } from "@/lib/categories";
 import type { Product, ProductUnit } from "@/lib/types";
 
 /** Skjema for nytt (eller endret) produkt i det felles produktregisteret. */
@@ -22,7 +23,7 @@ export function ProductForm({
   const [vendor, setVendor] = useState(product?.vendor ?? "");
   const [amount, setAmount] = useState(product?.amount ? String(product.amount).replace(".", ",") : "");
   const [unit, setUnit] = useState<ProductUnit>(product?.unit ?? "g");
-  const [category, setCategory] = useState(product?.category ?? "");
+  const [category, setCategory] = useState<string>(product ? guessCategory(product.name, product.category) : "");
   const [imageUrl, setImageUrl] = useState(product?.image_url ?? "");
   const [ean, setEan] = useState(product?.ean ?? "");
   const [allergens, setAllergens] = useState<string[]>(product?.allergens ?? []);
@@ -44,7 +45,7 @@ export function ProductForm({
       vendor: vendor.trim() || null,
       amount: amount.trim() && amt > 0 ? amt : null,
       unit: amount.trim() && amt > 0 ? unit : null,
-      category: category || null,
+      category: category || guessCategory(name),
       image_url: imageUrl.trim() || null,
       ean: ean.replace(/\D/g, "") || null,
       allergens,
@@ -106,10 +107,11 @@ export function ProductForm({
           Kategori
         </label>
         <select id="pcat" className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">Velg kategori</option>
-          {category && !CATEGORIES.includes(category) && <option>{category}</option>}
-          {CATEGORIES.map((c) => (
-            <option key={c}>{c}</option>
+          <option value="">Velg automatisk ut fra navnet</option>
+          {STORE_CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.emoji} {c.label}
+            </option>
           ))}
         </select>
       </div>

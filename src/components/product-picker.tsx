@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  categoryLabel,
   productLabel,
   productSubtitle,
   saveExternalProduct,
@@ -89,7 +90,7 @@ export function ProductSuggestions({
               <ProductThumb product={p} size={36} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{productLabel(p)}</span>
-                <span className="block truncate text-xs text-stone-500">{productSubtitle(p) || p.category || "Produkt"}</span>
+                <span className="block truncate text-xs text-stone-500">{productSubtitle(p) || categoryLabel(p.category) || "Produkt"}</span>
               </span>
             </button>
           </li>

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import type { ExternalProduct } from "@/lib/products";
 import type { ProductUnit } from "@/lib/types";
+import { guessCategory } from "@/lib/categories";
 
 /**
  * Søker i Kassalapp (kassal.app) og returnerer produkter i vårt format.
@@ -147,7 +148,8 @@ function mapProduct(p: KassalProduct): ExternalProduct | null {
     vendor: p.vendor ?? null,
     amount: p.weight && unit ? p.weight : null,
     unit: p.weight && unit ? unit : null,
-    category: cats[0]?.name ?? null,
+    // Butikkens kategorinavn (alle nivåer) + produktnavn → vår butikkategori
+    category: guessCategory(p.name, cats.map((c) => c.name).filter(Boolean).join(" ")),
     image_url: p.image ?? null,
     ean: p.ean ?? null,
     allergens,

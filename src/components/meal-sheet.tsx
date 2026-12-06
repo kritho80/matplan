@@ -8,6 +8,7 @@ import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type ItemStatus, type MealEntry, type ShoppingItem } from "@/lib/types";
 import { IngredientEditor } from "@/components/ingredient-editor";
+import { itemCategory } from "@/lib/products";
 import { itemToDraft, toDraft, loadDishes, loadSharedDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
 
 type Props = {
@@ -191,6 +192,7 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
         name: l.name.trim(),
         quantity: l.quantity?.trim() || null,
         product_id: l.product_id ?? null,
+        category: itemCategory(l.name, l.product),
         status: (l.pantry ? "have" : "needed") as ItemStatus,
         added_by: me.id,
       }));

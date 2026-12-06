@@ -10,18 +10,30 @@ import type { ItemStatus, MealEntry, Member, Product, ShoppingItem } from "@/lib
 import { ProductSuggestions } from "@/components/product-picker";
 import { ProductForm } from "@/components/product-form";
 import { ProductThumb } from "@/components/product-thumb";
-import { productLabel, productSubtitle } from "@/lib/products";
+import { itemCategory, productLabel, productSubtitle } from "@/lib/products";
+import { CATEGORY_BY_ID, STORE_CATEGORIES, categoryOrder, isCategoryId, type StoreCategoryId } from "@/lib/categories";
 
 const ITEM_SELECT = "*, product:products(*)";
 
-type Grouping = "all" | "meal";
+type Grouping = "all" | "store" | "meal";
+const GROUPING_KEY = "matplan.grouping";
 type MealInfo = Pick<MealEntry, "id" | "title" | "date">;
 
 export default function ShoppingListPage() {
   const { family, me, members } = useFamily();
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [meals, setMeals] = useState<Record<string, MealInfo>>({});
-  const [grouping, setGrouping] = useState<Grouping>("all");
+  const [grouping, setGroupingState] = useState<Grouping>("all");
+  useEffect(() => {
+    // Husk valgt visning på denne enheten (leses etter første tegning for å unngå hydreringsfeil)
+    const g = localStorage.getItem(GROUPING_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (g === "store" || g === "meal") setGroupingState(g);
+  }, []);
+  function setGrouping(g: Grouping) {
+    setGroupingState(g);
+    localStorage.setItem(GROUPING_KEY, g);
+  }
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [showDone, setShowDone] = useState(true);
@@ -114,7 +126,7 @@ export default function ShoppingListPage() {
     setText("");
     const { data } = await getSupabase()
       .from("shopping_items")
-      .insert(parsed.map((p) => ({ ...p, family_id: family.id, added_by: me.id })))
+      .insert(parsed.map((p) => ({ ...p, category: itemCategory(p.name), family_id: family.id, added_by: me.id })))
       .select("*");
     if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
   }
@@ -129,7 +141,7 @@ export default function ShoppingListPage() {
     setProducts((prev) => ({ ...prev, [p.id]: p }));
     const { data } = await getSupabase()
       .from("shopping_items")
-      .insert({ name: productLabel(p), quantity, product_id: p.id, family_id: family.id, added_by: me.id })
+      .insert({ name: productLabel(p), quantity, product_id: p.id, category: itemCategory(p.name, p), family_id: family.id, added_by: me.id })
       .select("*");
     if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
   }
@@ -142,6 +154,19 @@ export default function ShoppingListPage() {
     };
     setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
     const { error } = await getSupabase().from("shopping_items").update(patch).eq("id", item.id);
+    if (error) load();
+  }
+
+  /** Butikkategorien til en vare: lagret kategori, ellers gjettet ut fra produkt/navn. */
+  const categoryOf = useCallback(
+    (i: ShoppingItem): StoreCategoryId =>
+      isCategoryId(i.category) ? i.category : itemCategory(i.name, i.product_id ? products[i.product_id] : null),
+    [products],
+  );
+
+  async function setCategory(item: ShoppingItem, category: StoreCategoryId) {
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, category } : i)));
+    const { error } = await getSupabase().from("shopping_items").update({ category }).eq("id", item.id);
     if (error) load();
   }
 
@@ -162,6 +187,20 @@ export default function ShoppingListPage() {
 
   const groups = useMemo(() => {
     if (grouping === "all") return [{ key: "all", title: null as string | null, items: needed }];
+    if (grouping === "store") {
+      const byCat = new Map<StoreCategoryId, ShoppingItem[]>();
+      for (const i of needed) {
+        const c = categoryOf(i);
+        byCat.set(c, [...(byCat.get(c) ?? []), i]);
+      }
+      return [...byCat.entries()]
+        .sort(([a], [b]) => categoryOrder(a) - categoryOrder(b))
+        .map(([c, list]) => ({
+          key: c,
+          title: `${CATEGORY_BY_ID[c].emoji} ${CATEGORY_BY_ID[c].label}`,
+          items: [...list].sort((x, y) => x.name.localeCompare(y.name, "nb")),
+        }));
+    }
     const byMeal = new Map<string, ShoppingItem[]>();
     for (const i of needed) {
       const k = i.meal_entry_id ?? "none";
@@ -174,7 +213,7 @@ export default function ShoppingListPage() {
         return (meals[a]?.date ?? "").localeCompare(meals[b]?.date ?? "");
       })
       .map(([k, list]) => ({ key: k, title: k === "none" ? "Andre varer" : mealLabel(meals[k]), items: list }));
-  }, [grouping, needed, meals]);
+  }, [grouping, needed, meals, categoryOf]);
 
   return (
     <>
@@ -216,14 +255,14 @@ export default function ShoppingListPage() {
         )
       )}
 
-      <div className="mx-4 mt-3 grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-        {(["all", "meal"] as const).map((g) => (
+      <div className="mx-4 mt-3 grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium">
+        {(["all", "store", "meal"] as const).map((g) => (
           <button
             key={g}
             className={`rounded-lg py-2 ${grouping === g ? "bg-white shadow-sm" : "text-stone-600"}`}
             onClick={() => setGrouping(g)}
           >
-            {g === "all" ? "Alle varer" : "Per middag"}
+            {g === "all" ? "Alle varer" : g === "store" ? "I butikken" : "Per middag"}
           </button>
         ))}
       </div>
@@ -240,6 +279,8 @@ export default function ShoppingListPage() {
                     item={item}
                     meal={grouping === "all" && item.meal_entry_id ? meals[item.meal_entry_id] : undefined}
                     product={item.product_id ? products[item.product_id] : undefined}
+                    category={grouping === "store" ? categoryOf(item) : undefined}
+                    onCategory={(c) => setCategory(item, c)}
                     addedBy={item.added_by ? membersById[item.added_by] : undefined}
                     checkedBy={item.checked_by ? membersById[item.checked_by] : undefined}
                     onStatus={(s) => setStatus(item, s)}
@@ -290,6 +331,8 @@ function ItemRow({
   item,
   meal,
   product,
+  category,
+  onCategory,
   addedBy,
   checkedBy,
   onStatus,
@@ -298,6 +341,8 @@ function ItemRow({
   item: ShoppingItem;
   meal?: MealInfo;
   product?: Product;
+  category?: StoreCategoryId;
+  onCategory?: (c: StoreCategoryId) => void;
   addedBy?: Member;
   checkedBy?: Member;
   onStatus: (s: ItemStatus) => void;
@@ -339,6 +384,25 @@ function ItemRow({
           )}
         </div>
       </div>
+      {category && onCategory && !isDone && (
+        <label className="relative shrink-0" title="Endre kategori">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-sm" aria-hidden>
+            {CATEGORY_BY_ID[category].emoji}
+          </span>
+          <select
+            className="absolute inset-0 opacity-0"
+            value={category}
+            onChange={(e) => onCategory(e.target.value as StoreCategoryId)}
+            aria-label={`Kategori for ${item.name}`}
+          >
+            {STORE_CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.emoji} {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {isDone ? (
         <button className="btn-ghost py-1 text-stone-400" onClick={onRemove} aria-label={`Fjern ${item.name}`}>
           ✕

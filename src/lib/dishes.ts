@@ -1,4 +1,5 @@
 import { getSupabase } from "@/lib/supabase/client";
+import { itemCategory } from "@/lib/products";
 import type { Dish, DishIngredient, ItemStatus, Product, ShoppingItem } from "@/lib/types";
 
 export const DISH_SELECT = "*, dish_ingredients(*, product:products(*))";
@@ -130,6 +131,7 @@ export async function addIngredientsToList(
       name: i.name.trim(),
       quantity: i.quantity?.trim() || null,
       product_id: i.product_id ?? null,
+      category: itemCategory(i.name, i.product),
       status: i.pantry ? "have" : "needed",
       added_by: memberId,
     }));
