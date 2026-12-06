@@ -8,7 +8,7 @@ import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type MealEntry, type ShoppingItem } from "@/lib/types";
 import { parseItemLine } from "@/lib/items";
-import { addIngredientsToList, loadDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
+import { addIngredientsToList, loadDishes, loadSharedDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
 
 type Props = {
   open: boolean;
@@ -48,7 +48,11 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
   const [bankKind, setBankKind] = useState<DishKind>("recipe");
 
   useEffect(() => {
-    loadDishes(family.id).then(setDishes);
+    // Egne retter først, så fellesbanken (uten retter vi allerede har kopiert)
+    Promise.all([loadDishes(family.id), loadSharedDishes(family.id)]).then(([mine, shared]) => {
+      const copied = new Set(mine.map((d) => d.copied_from).filter(Boolean));
+      setDishes([...mine, ...shared.filter((d) => !copied.has(d.id))]);
+    });
   }, [family.id]);
 
   useEffect(() => {
@@ -64,8 +68,8 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
   const suggestions = useMemo(() => {
     if (selected) return [];
     const q = title.trim();
-    return (q ? dishes.filter((d) => matchDish(d, q)) : dishes).slice(0, 6);
-  }, [dishes, title, selected]);
+    return (q ? dishes.filter((d) => matchDish(d, q)) : dishes.filter((d) => d.family_id === family.id)).slice(0, 8);
+  }, [dishes, title, selected, family.id]);
 
   const linkedDish = meal?.dish_id ? dishes.find((d) => d.id === meal.dish_id) : undefined;
 
@@ -223,6 +227,7 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
                     <span className="block truncate">{d.name}</span>
                     <span className="block text-xs text-stone-400">
                       {DISH_KIND_LABEL[d.kind]} · {(d.dish_ingredients ?? []).length} varer
+                      {d.family_id !== family.id && " · 🌍 Fellesbanken"}
                     </span>
                   </span>
                 </button>
@@ -241,7 +246,8 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
         <div className="rounded-xl border border-brand-200 bg-brand-50 p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm font-semibold text-brand-700">
-              {selected.kind === "ready_meal" ? "📦" : "🍳"} {DISH_KIND_LABEL[selected.kind]} fra rettebanken
+              {selected.kind === "ready_meal" ? "📦" : "🍳"} {DISH_KIND_LABEL[selected.kind]} fra{" "}
+              {selected.family_id === family.id ? "rettebanken" : "fellesbanken"}
             </span>
             <button type="button" className="text-sm text-stone-500 underline" onClick={unpick}>
               Fjern

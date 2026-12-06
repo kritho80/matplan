@@ -3,6 +3,7 @@ import type { Dish, DishIngredient } from "@/lib/types";
 
 export const DISH_SELECT = "*, dish_ingredients(*)";
 
+/** Familiens egne retter (private og delte). */
 export async function loadDishes(familyId: string): Promise<Dish[]> {
   const { data } = await getSupabase()
     .from("dishes")
@@ -10,6 +11,19 @@ export async function loadDishes(familyId: string): Promise<Dish[]> {
     .eq("family_id", familyId)
     .order("times_used", { ascending: false })
     .order("name");
+  return ((data as Dish[]) ?? []).map(sortIngredients);
+}
+
+/** Retter andre familier har delt i fellesbanken. */
+export async function loadSharedDishes(familyId: string): Promise<Dish[]> {
+  const { data } = await getSupabase()
+    .from("dishes")
+    .select(DISH_SELECT)
+    .eq("visibility", "global")
+    .neq("family_id", familyId)
+    .order("times_used", { ascending: false })
+    .order("name")
+    .limit(500);
   return ((data as Dish[]) ?? []).map(sortIngredients);
 }
 
@@ -25,6 +39,50 @@ export function matchDish(d: Dish, q: string) {
     .split(/\s+/)
     .filter(Boolean)
     .every((w) => name.includes(w));
+}
+
+/** Kopierer en delt rett til familiens egen bank (privat), med ingredienser. */
+export async function copyDishToFamily(dish: Dish, familyId: string, memberId: string) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("dishes")
+    .insert({
+      family_id: familyId,
+      name: dish.name,
+      kind: dish.kind,
+      url: dish.url,
+      servings: dish.servings,
+      notes: dish.notes,
+      tags: dish.tags,
+      copied_from: dish.id,
+      created_by: memberId,
+    })
+    .select("id")
+    .single();
+  if (error) return { error };
+  const rows = (dish.dish_ingredients ?? []).map((i, position) => ({
+    dish_id: data.id,
+    family_id: familyId,
+    name: i.name,
+    quantity: i.quantity,
+    pantry: i.pantry,
+    oda_product_id: i.oda_product_id,
+    position,
+  }));
+  if (rows.length) {
+    const { error: e2 } = await supabase.from("dish_ingredients").insert(rows);
+    if (e2) return { error: e2 };
+  }
+  return { id: data.id as string };
+}
+
+let appAdminCache: Promise<boolean> | null = null;
+/** Er innlogget bruker app-administrator (kan moderere fellesbanken)? */
+export function isAppAdmin(): Promise<boolean> {
+  if (!appAdminCache) {
+    appAdminCache = Promise.resolve(getSupabase().rpc("is_app_admin")).then(({ data }: { data: boolean | null }) => !!data);
+  }
+  return appAdminCache;
 }
 
 export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry"> & { include?: boolean };

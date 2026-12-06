@@ -5,23 +5,118 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { IngredientEditor } from "@/components/ingredient-editor";
-import type { IngredientDraft } from "@/lib/dishes";
-import { DISH_KIND_LABEL, type Dish, type DishKind } from "@/lib/types";
+import { copyDishToFamily, type IngredientDraft } from "@/lib/dishes";
+import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
 
 export function DishSheet({
   dish,
+  shared = false,
+  canModerate = false,
   onClose,
   onSaved,
 }: {
   dish: Dish | "new" | null;
+  /** Retten tilhører en annen familie (fellesbanken) */
+  shared?: boolean;
+  /** App-administrator kan endre delte retter */
+  canModerate?: boolean;
   onClose: () => void;
   onSaved: (dish: { id: string }) => void;
 }) {
+  const [editing, setEditing] = useState(false);
   const title = dish === "new" ? "Ny rett" : dish ? dish.name : "";
+  const key = dish === "new" ? "new" : dish?.id;
   return (
-    <Sheet open={!!dish} onClose={onClose} title={title}>
-      {dish && <DishForm key={dish === "new" ? "new" : dish.id} dish={dish === "new" ? null : dish} onSaved={onSaved} />}
+    <Sheet
+      open={!!dish}
+      onClose={() => {
+        setEditing(false);
+        onClose();
+      }}
+      title={title}
+    >
+      {dish && dish !== "new" && shared && !editing ? (
+        <SharedDishView key={key} dish={dish} canModerate={canModerate} onEdit={() => setEditing(true)} onSaved={onSaved} />
+      ) : (
+        dish && (
+          <DishForm
+            key={key}
+            dish={dish === "new" ? null : dish}
+            onSaved={(d) => {
+              setEditing(false);
+              onSaved(d);
+            }}
+          />
+        )
+      )}
     </Sheet>
+  );
+}
+
+function SharedDishView({
+  dish,
+  canModerate,
+  onEdit,
+  onSaved,
+}: {
+  dish: Dish;
+  canModerate: boolean;
+  onEdit: () => void;
+  onSaved: (d: { id: string }) => void;
+}) {
+  const { family, me } = useFamily();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ingr = dish.dish_ingredients ?? [];
+
+  async function copy() {
+    setBusy(true);
+    const res = await copyDishToFamily(dish, family.id, me.id);
+    setBusy(false);
+    if ("error" in res && res.error) setError(res.error.message);
+    else if ("id" in res) onSaved({ id: res.id! });
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2 text-sm">
+        <span className="chip">{DISH_KIND_LABEL[dish.kind]}</span>
+        <span className="chip">🌍 Fellesbanken</span>
+        {dish.servings && <span className="chip">{dish.servings} porsjoner</span>}
+        {dish.times_used > 0 && <span className="chip">Brukt {dish.times_used} ganger</span>}
+      </div>
+      {dish.url && (
+        <a href={dish.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-brand-700 underline">
+          {dish.url}
+        </a>
+      )}
+      {ingr.length > 0 && (
+        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 text-sm">
+          {ingr.map((i) => (
+            <li key={i.id} className="flex items-center justify-between px-3 py-2">
+              <span>
+                {i.quantity && <span className="text-stone-500">{i.quantity} </span>}
+                {i.name}
+              </span>
+              {i.pantry && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">Har vanligvis</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {dish.notes && <p className="text-sm whitespace-pre-line text-stone-600">{dish.notes}</p>}
+      <p className="text-xs text-stone-500">Du kan velge retten direkte i menyen, eller kopiere den til dine retter for å endre den.</p>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex gap-3">
+        {canModerate && (
+          <button type="button" className="btn-secondary" onClick={onEdit}>
+            Moderer
+          </button>
+        )}
+        <button className="btn-primary flex-1" onClick={copy} disabled={busy}>
+          Kopier til mine retter
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -32,6 +127,8 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
   const [url, setUrl] = useState(dish?.url ?? "");
   const [servings, setServings] = useState<number>(dish?.servings ?? family.default_servings);
   const [notes, setNotes] = useState(dish?.notes ?? "");
+  const [visibility, setVisibility] = useState<DishVisibility>(dish?.visibility ?? "private");
+  const ownerFamilyId = dish?.family_id ?? family.id;
   const [ingredients, setIngredients] = useState<IngredientDraft[]>(
     dish?.dish_ingredients?.map((i) => ({ name: i.name, quantity: i.quantity, pantry: i.pantry })) ?? [],
   );
@@ -44,20 +141,25 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
     setError(null);
     const supabase = getSupabase();
     const payload = {
-      family_id: family.id,
       name: name.trim(),
       kind,
       url: url.trim() || null,
       servings,
       notes: notes.trim() || null,
+      visibility,
     };
     let id = dish?.id;
     if (dish) {
       const { error } = await supabase.from("dishes").update(payload).eq("id", dish.id);
       if (error) return fail(error.message);
-      await supabase.from("dish_ingredients").delete().eq("dish_id", dish.id);
+      const { error: delErr } = await supabase.from("dish_ingredients").delete().eq("dish_id", dish.id);
+      if (delErr) return fail(delErr.message);
     } else {
-      const { data, error } = await supabase.from("dishes").insert({ ...payload, created_by: me.id }).select("id").single();
+      const { data, error } = await supabase
+        .from("dishes")
+        .insert({ ...payload, family_id: family.id, created_by: me.id })
+        .select("id")
+        .single();
       if (error) return fail(error.message);
       id = data.id;
     }
@@ -65,7 +167,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       .filter((i) => i.name.trim())
       .map((i, position) => ({
         dish_id: id,
-        family_id: family.id,
+        family_id: ownerFamilyId,
         name: i.name.trim(),
         quantity: i.quantity?.trim() || null,
         pantry: i.pantry,
@@ -156,6 +258,20 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
         </label>
         <textarea id="dnotes" className="input min-h-16" placeholder="Valgfritt, f.eks. tilberedning" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
+      <label className="flex items-start gap-3 rounded-xl border border-stone-200 p-3">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-5 w-5 accent-brand-600"
+          checked={visibility === "global"}
+          onChange={(e) => setVisibility(e.target.checked ? "global" : "private")}
+        />
+        <span className="text-sm">
+          <span className="block font-medium">🌍 Del i fellesbanken</span>
+          <span className="block text-stone-500">
+            Alle som bruker Matplan kan finne og bruke retten. Bare familien din kan endre den. Skriv ikke noe privat i notatet.
+          </span>
+        </span>
+      </label>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-3">
         {dish && (

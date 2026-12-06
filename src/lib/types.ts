@@ -60,6 +60,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 export type DishKind = "recipe" | "ready_meal";
+export type DishVisibility = "private" | "global";
 
 export type DishIngredient = {
   id: string;
@@ -83,6 +84,9 @@ export type Dish = {
   tags: string[];
   times_used: number;
   last_used_on: string | null;
+  visibility: DishVisibility;
+  shared_at: string | null;
+  copied_from: string | null;
   dish_ingredients?: DishIngredient[];
 };
 
