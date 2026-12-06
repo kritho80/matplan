@@ -24,7 +24,7 @@ export default function MenuPage() {
     const supabase = getSupabase();
     const { data } = await supabase
       .from("meal_entries")
-      .select("*")
+      .select("*, dish:dishes(image_url)")
       .eq("family_id", family.id)
       .eq("meal_type", "dinner")
       .gte("date", from)
@@ -115,7 +115,16 @@ export default function MenuPage() {
                   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left active:bg-stone-50"
                   onClick={() => setEditing({ date: day.iso, meal })}
                 >
-                  <span className={`text-base font-medium ${past ? "text-stone-500" : ""}`}>{meal.title}</span>
+                  {meal.dish?.image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={meal.dish.image_url}
+                      alt=""
+                      className={`h-12 w-12 shrink-0 rounded-lg object-cover ${past ? "opacity-60" : ""}`}
+                      loading="lazy"
+                    />
+                  )}
+                  <span className={`min-w-0 flex-1 text-base font-medium ${past ? "text-stone-500" : ""}`}>{meal.title}</span>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-stone-500">
                     {meal.recipe_url && <span title="Har oppskrift">📖</span>}
                     {itemCounts[meal.id] ? <span className="chip py-0.5">{itemCounts[meal.id]} varer</span> : null}

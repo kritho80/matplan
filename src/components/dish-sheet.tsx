@@ -6,6 +6,7 @@ import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { ProductThumb } from "@/components/product-thumb";
+import { DishImageInput } from "@/components/dish-image-input";
 import { copyDishToFamily, toDraft, type IngredientDraft } from "@/lib/dishes";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
 
@@ -80,6 +81,10 @@ function SharedDishView({
 
   return (
     <div className="space-y-4">
+      {dish.image_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={dish.image_url} alt={dish.name} className="aspect-[4/3] w-full rounded-xl object-cover" />
+      )}
       <div className="flex flex-wrap gap-2 text-sm">
         <span className="chip">{DISH_KIND_LABEL[dish.kind]}</span>
         <span className="chip">🌍 Fellesbanken</span>
@@ -130,6 +135,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
   const [servings, setServings] = useState<number>(dish?.servings ?? family.default_servings);
   const [notes, setNotes] = useState(dish?.notes ?? "");
   const [visibility, setVisibility] = useState<DishVisibility>(dish?.visibility ?? "private");
+  const [imageUrl, setImageUrl] = useState<string | null>(dish?.image_url ?? null);
   const ownerFamilyId = dish?.family_id ?? family.id;
   const [ingredients, setIngredients] = useState<IngredientDraft[]>(
     dish?.dish_ingredients?.map(toDraft) ?? [],
@@ -149,6 +155,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       servings,
       notes: notes.trim() || null,
       visibility,
+      image_url: imageUrl,
     };
     let id = dish?.id;
     if (dish) {
@@ -247,6 +254,10 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
             onChange={(e) => setServings(Number(e.target.value))}
           />
         </div>
+      </div>
+      <div>
+        <span className="label">Bilde</span>
+        <DishImageInput familyId={family.id} value={imageUrl} onChange={setImageUrl} recipeUrl={url} />
       </div>
       <div>
         <span className="label">{kind === "ready_meal" ? "Pakken og det du trenger i tillegg" : "Ingredienser"}</span>

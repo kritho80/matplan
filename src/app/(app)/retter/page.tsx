@@ -104,14 +104,19 @@ export default function DishesPage() {
             return (
               <li key={d.id}>
                 <button className="card flex w-full items-start gap-3 p-4 text-left active:bg-stone-50" onClick={() => setEditing(d)}>
-                  <span
-                    className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg ${
-                      d.kind === "ready_meal" ? "bg-amber-100" : "bg-brand-100"
-                    }`}
-                    aria-hidden
-                  >
-                    {d.kind === "ready_meal" ? "📦" : "🍳"}
-                  </span>
+                  {d.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={d.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" loading="lazy" />
+                  ) : (
+                    <span
+                      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-xl ${
+                        d.kind === "ready_meal" ? "bg-amber-100" : "bg-brand-100"
+                      }`}
+                      aria-hidden
+                    >
+                      {d.kind === "ready_meal" ? "📦" : "🍳"}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">
                       {d.name}
