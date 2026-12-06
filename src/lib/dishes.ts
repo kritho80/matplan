@@ -1,5 +1,5 @@
 import { getSupabase } from "@/lib/supabase/client";
-import type { Dish, DishIngredient, Product } from "@/lib/types";
+import type { Dish, DishIngredient, ItemStatus, Product, ShoppingItem } from "@/lib/types";
 
 export const DISH_SELECT = "*, dish_ingredients(*, product:products(*))";
 
@@ -91,7 +91,25 @@ export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry
   include?: boolean;
   product_id?: string | null;
   product?: Product | null;
+  /** Satt når linjen allerede ligger på handlelisten (middag i menyen). */
+  itemId?: string;
+  status?: ItemStatus;
+  /** Linjen kom fra valgt rett (fjernes hvis retten velges bort). */
+  fromDish?: string;
 };
+
+/** En vare på handlelisten som ingredienslinje. «Har» = status have. */
+export function itemToDraft(i: ShoppingItem): IngredientDraft {
+  return {
+    itemId: i.id,
+    status: i.status,
+    name: i.name,
+    quantity: i.quantity,
+    pantry: i.status === "have",
+    product_id: i.product_id,
+    product: i.product ?? null,
+  };
+}
 
 export function toDraft(i: DishIngredient): IngredientDraft {
   return { name: i.name, quantity: i.quantity, pantry: i.pantry, product_id: i.product_id, product: i.product ?? null };
