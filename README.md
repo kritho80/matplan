@@ -37,8 +37,10 @@ Nullstill databasen: `npx supabase db reset`.
 
 ### Alternativ B: Supabase i skyen
 
-1. Lag et prosjekt på supabase.com og legg URL og publishable key i `.env.local`.
-2. Kjør migrasjonene:
+Produksjonsprosjektet heter `matplan` i organisasjonen Devsmia (ref `ohqlplqvxfofearwworm`, eu-north-1). Migrasjonene er allerede kjørt der.
+
+1. Legg URL og publishable key i `.env.local` (de samme som i Vercel).
+2. Kjør nye migrasjoner:
    ```bash
    npx supabase login
    npx supabase link --project-ref <prosjekt-ref>
