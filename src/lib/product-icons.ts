@@ -111,6 +111,7 @@ const ICONS: Record<string, string> = {
   "torskefilet": "🐟",
   "seifilet": "🐟",
   "ørretfilet": "🐟",
+  "ørret": "🐟",
   "hyse": "🐟",
   "tunfisk på boks": "🥫",
   "røkt laks": "🐟",
