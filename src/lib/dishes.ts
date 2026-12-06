@@ -1,7 +1,7 @@
 import { getSupabase } from "@/lib/supabase/client";
-import type { Dish, DishIngredient } from "@/lib/types";
+import type { Dish, DishIngredient, Product } from "@/lib/types";
 
-export const DISH_SELECT = "*, dish_ingredients(*)";
+export const DISH_SELECT = "*, dish_ingredients(*, product:products(*))";
 
 /** Familiens egne retter (private og delte). */
 export async function loadDishes(familyId: string): Promise<Dish[]> {
@@ -67,6 +67,7 @@ export async function copyDishToFamily(dish: Dish, familyId: string, memberId: s
     quantity: i.quantity,
     pantry: i.pantry,
     oda_product_id: i.oda_product_id,
+    product_id: i.product_id,
     position,
   }));
   if (rows.length) {
@@ -85,7 +86,15 @@ export function isAppAdmin(): Promise<boolean> {
   return appAdminCache;
 }
 
-export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry"> & { include?: boolean };
+export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry"> & {
+  include?: boolean;
+  product_id?: string | null;
+  product?: Product | null;
+};
+
+export function toDraft(i: DishIngredient): IngredientDraft {
+  return { name: i.name, quantity: i.quantity, pantry: i.pantry, product_id: i.product_id, product: i.product ?? null };
+}
 
 /** Legger rettens ingredienser i handlelisten, knyttet til middagen. Basisvarer legges inn som «har». */
 export async function addIngredientsToList(
@@ -101,6 +110,7 @@ export async function addIngredientsToList(
       meal_entry_id: mealId,
       name: i.name.trim(),
       quantity: i.quantity?.trim() || null,
+      product_id: i.product_id ?? null,
       status: i.pantry ? "have" : "needed",
       added_by: memberId,
     }));

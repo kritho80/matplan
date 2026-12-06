@@ -47,6 +47,7 @@ export type ShoppingItem = {
   meal_entry_id: string | null;
   status: ItemStatus;
   oda_product_id: number | null;
+  product_id: string | null;
   added_by: string | null;
   checked_by: string | null;
   checked_at: string | null;
@@ -70,6 +71,8 @@ export type DishIngredient = {
   quantity: string | null;
   pantry: boolean;
   oda_product_id: number | null;
+  product_id: string | null;
+  product?: Product | null;
   position: number;
 };
 
@@ -93,4 +96,29 @@ export type Dish = {
 export const DISH_KIND_LABEL: Record<DishKind, string> = {
   recipe: "Oppskrift",
   ready_meal: "Ferdigrett",
+};
+
+export type ProductUnit = "g" | "kg" | "ml" | "cl" | "dl" | "l" | "stk";
+export type ProductSource = "manual" | "kassalapp" | "openfoodfacts";
+
+/** Felles produktregister – delt mellom alle familier. */
+export type Product = {
+  id: string;
+  name: string;
+  brand: string | null;
+  vendor: string | null;
+  amount: number | null;
+  unit: ProductUnit | null;
+  category: string | null;
+  image_url: string | null;
+  ean: string | null;
+  allergens: string[];
+  may_contain: string[];
+  ingredients: string | null;
+  description: string | null;
+  source: ProductSource;
+  external_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
 };

@@ -21,6 +21,8 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Roller: `admin`, `adult`, `child`. Profiler uten innlogging har `user_id = null`.
 - Rettebank: `dishes` (kind `recipe` | `ready_meal`) + `dish_ingredients` (`pantry` = har vanligvis → status `have` på handlelisten). `meal_entries.dish_id` peker på retten; trigger teller `times_used`.
 - Fellesbank: `dishes.visibility` = `private` | `global`. Delte retter kan leses av alle innloggede, men bare endres av eierfamilien eller app-admin (`app_admins`-tabellen, `is_app_admin()`). Kopier lagres med `copied_from`.
+- Produktregister: `products` er **globalt** (ingen `family_id`). Alle innloggede leser og legger til, den som la inn eller app-admin endrer, bare app-admin sletter. `dish_ingredients.product_id` og `shopping_items.product_id` peker hit. Unik `ean`.
+- Kassalapp-søk går via `src/app/api/products/search/route.ts` med `KASSALAPP_API_KEY` (bare på serveren). Uten nøkkel søkes det bare i eget register. Valgt treff lagres i `products` (gjenbrukes på EAN).
 - Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
 
 ## Mobil først

@@ -8,7 +8,8 @@ import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type MealEntry, type ShoppingItem } from "@/lib/types";
 import { parseItemLine } from "@/lib/items";
-import { addIngredientsToList, loadDishes, loadSharedDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
+import { ProductThumb } from "@/components/product-thumb";
+import { addIngredientsToList, toDraft, loadDishes, loadSharedDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
 
 type Props = {
   open: boolean;
@@ -78,7 +79,7 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
     setTitle(d.name);
     setRecipeUrl(d.url ?? "");
     if (d.servings) setServings(d.servings);
-    setSelectedIngredients((d.dish_ingredients ?? []).map((i) => ({ name: i.name, quantity: i.quantity, pantry: i.pantry, include: true })));
+    setSelectedIngredients((d.dish_ingredients ?? []).map((i) => ({ ...toDraft(i), include: true })));
     setShowSuggestions(false);
   }
 
@@ -268,8 +269,9 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
                           setSelectedIngredients((prev) => prev.map((p, idx) => (idx === i ? { ...p, include: e.target.checked } : p)))
                         }
                       />
+                      {ing.product && <ProductThumb product={ing.product} size={28} />}
                       <span className="min-w-0 flex-1">
-                        {ing.quantity && <span className="text-stone-500">{ing.quantity} </span>}
+                        {ing.quantity && <span className="text-stone-500">{ing.quantity}{ing.product ? " ×" : ""} </span>}
                         {ing.name}
                       </span>
                       {ing.pantry && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">Har</span>}

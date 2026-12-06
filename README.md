@@ -36,6 +36,10 @@ Lim inn `API URL` og `Publishable key` (eller `anon key`) i `.env.local`. Migras
 
 Nullstill databasen: `npx supabase db reset`.
 
+### Produktsøk (valgfritt)
+
+Sett `KASSALAPP_API_KEY` i `.env.local` (og i Vercel) for å få forslag fra norske butikker når du legger til ingredienser. Nøkkel lages på https://kassal.app/api. Uten nøkkel søker appen bare i det felles produktregisteret (`products`).
+
 ### Alternativ B: Supabase i skyen
 
 Produksjonsprosjektet heter `matplan` i organisasjonen Devsmia (ref `ohqlplqvxfofearwworm`, eu-north-1). Migrasjonene er allerede kjørt der.

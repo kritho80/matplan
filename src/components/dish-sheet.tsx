@@ -5,7 +5,8 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { IngredientEditor } from "@/components/ingredient-editor";
-import { copyDishToFamily, type IngredientDraft } from "@/lib/dishes";
+import { ProductThumb } from "@/components/product-thumb";
+import { copyDishToFamily, toDraft, type IngredientDraft } from "@/lib/dishes";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
 
 export function DishSheet({
@@ -93,9 +94,10 @@ function SharedDishView({
       {ingr.length > 0 && (
         <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 text-sm">
           {ingr.map((i) => (
-            <li key={i.id} className="flex items-center justify-between px-3 py-2">
-              <span>
-                {i.quantity && <span className="text-stone-500">{i.quantity} </span>}
+            <li key={i.id} className="flex items-center gap-2 px-3 py-2">
+              {i.product && <ProductThumb product={i.product} size={28} />}
+              <span className="min-w-0 flex-1">
+                {i.quantity && <span className="text-stone-500">{i.quantity}{i.product ? " ×" : ""} </span>}
                 {i.name}
               </span>
               {i.pantry && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">Har vanligvis</span>}
@@ -130,7 +132,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
   const [visibility, setVisibility] = useState<DishVisibility>(dish?.visibility ?? "private");
   const ownerFamilyId = dish?.family_id ?? family.id;
   const [ingredients, setIngredients] = useState<IngredientDraft[]>(
-    dish?.dish_ingredients?.map((i) => ({ name: i.name, quantity: i.quantity, pantry: i.pantry })) ?? [],
+    dish?.dish_ingredients?.map(toDraft) ?? [],
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -171,6 +173,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
         name: i.name.trim(),
         quantity: i.quantity?.trim() || null,
         pantry: i.pantry,
+        product_id: i.product_id ?? null,
         position,
       }));
     if (rows.length) {
@@ -248,7 +251,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       <div>
         <span className="label">{kind === "ready_meal" ? "Pakken og det du trenger i tillegg" : "Ingredienser"}</span>
         {kind === "ready_meal" && ingredients.length === 0 && (
-          <p className="mb-2 text-xs text-stone-500">Start med selve pakken (f.eks. «1 pk Toro Lasagne»), og legg så til det som må kjøpes i tillegg.</p>
+          <p className="mb-2 text-xs text-stone-500">Start med selve pakken (søk f.eks. «Toro lasagne»), og legg så til det som må kjøpes i tillegg.</p>
         )}
         <IngredientEditor value={ingredients} onChange={setIngredients} firstLabel={kind === "ready_meal" ? "Selve pakken" : undefined} />
       </div>

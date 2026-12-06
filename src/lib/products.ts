@@ -1,0 +1,100 @@
+import { getSupabase } from "@/lib/supabase/client";
+import type { Product, ProductUnit } from "@/lib/types";
+
+/** De 14 allergenene som må merkes i Norge/EU. */
+export const ALLERGENS = [
+  "gluten",
+  "skalldyr",
+  "egg",
+  "fisk",
+  "peanøtter",
+  "soya",
+  "melk",
+  "nøtter",
+  "selleri",
+  "sennep",
+  "sesam",
+  "sulfitt",
+  "lupin",
+  "bløtdyr",
+] as const;
+
+export const UNITS: ProductUnit[] = ["g", "kg", "ml", "cl", "dl", "l", "stk"];
+
+export const CATEGORIES = [
+  "Middag og ferdigretter",
+  "Kjøtt",
+  "Kylling og fjærkre",
+  "Fisk og sjømat",
+  "Frukt og grønt",
+  "Meieri og egg",
+  "Ost",
+  "Brød og bakevarer",
+  "Pasta, ris og korn",
+  "Hermetikk og glass",
+  "Sauser og krydder",
+  "Bakevarer og mel",
+  "Frysevarer",
+  "Snacks og godteri",
+  "Drikke",
+  "Annet",
+];
+
+/** Produkt fra et eksternt register (f.eks. Kassalapp) som ennå ikke er lagret hos oss. */
+export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at"> & { price?: number | null; store?: string | null };
+
+export function formatSize(p: Pick<Product, "amount" | "unit">) {
+  if (!p.amount || !p.unit) return null;
+  return `${String(p.amount).replace(".", ",")} ${p.unit}`;
+}
+
+export function productSubtitle(p: Pick<Product, "brand" | "vendor" | "amount" | "unit">) {
+  return [p.brand || p.vendor, formatSize(p)].filter(Boolean).join(" · ");
+}
+
+/** Søk i vårt eget produktregister. Alle ord må finnes i navn eller merke. */
+export async function searchProducts(q: string, limit = 8): Promise<Product[]> {
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 4);
+  if (!words.length) return [];
+  let query = getSupabase().from("products").select("*");
+  for (const w of words) {
+    const safe = w.replace(/[%_,().]/g, "");
+    if (safe) query = query.or(`name.ilike.%${safe}%,brand.ilike.%${safe}%`);
+  }
+  const { data } = await query.order("name").limit(limit);
+  return (data as Product[]) ?? [];
+}
+
+/** Søk i Kassalapp via vår egen server (nøkkelen ligger bare der). Tom liste hvis ikke satt opp. */
+export async function searchExternalProducts(q: string, signal?: AbortSignal): Promise<ExternalProduct[]> {
+  try {
+    const res = await fetch(`/api/products/search?q=${encodeURIComponent(q)}`, { signal });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { products: ExternalProduct[] };
+    return json.products ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** Lagrer et eksternt produkt i registeret, eller gjenbruker det som allerede finnes med samme EAN. */
+export async function saveExternalProduct(p: ExternalProduct): Promise<Product | { error: string }> {
+  const supabase = getSupabase();
+  if (p.ean) {
+    const { data } = await supabase.from("products").select("*").eq("ean", p.ean).maybeSingle();
+    if (data) return data as Product;
+  }
+  const { price: _price, store: _store, ...row } = p;
+  void _price;
+  void _store;
+  const { data, error } = await supabase.from("products").insert(row).select("*").single();
+  if (error) {
+    // Noen andre kan ha lagret samme EAN i mellomtiden.
+    if (p.ean) {
+      const { data: again } = await supabase.from("products").select("*").eq("ean", p.ean).maybeSingle();
+      if (again) return again as Product;
+    }
+    return { error: error.message };
+  }
+  return data as Product;
+}
