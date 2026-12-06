@@ -9,6 +9,7 @@ Mobil først (PWA – legg den på hjemskjermen). Next.js + Tailwind på Vercel,
 - **Logg inn** med e-post: lenke eller sekssifret kode, ingen passord.
 - **Familie:** den som oppretter familien blir administrator og deler en invitasjonslenke. Medlemmer har allergier, liker, liker ikke, kosthold og notater. Barn kan legges inn som profiler uten egen innlogging og senere «ta over» profilen via en invitasjon.
 - **Meny:** uke for uke (mandag–søndag), én middag per dag lagt inn manuelt, med oppskriftslenke, porsjoner, notat og ingredienser som går rett i handlelisten.
+- **Retter:** familiens rettebank med *oppskrifter* og *ferdigretter* (f.eks. Toro Lasagne: pakken + det du trenger i tillegg). Velg en rett i menyen, så havner ingrediensene på handlelisten. Ingredienser merket «Har vanligvis» legges inn som «Har».
 - **Handleliste:** felles for hele familien, oppdateres i sanntid. Vis alle varer eller gruppert per middag. Kryss av som *handlet* eller *har allerede*.
 
 Datamodellen er klar for senere versjoner: `meal_entries.meal_type` (frokost/lunsj/middag/kveldsmat), `meal_entries.source` (manuell/AI), `shopping_items.oda_product_id` og `families.settings`.
@@ -73,6 +74,7 @@ npm run dev
 src/
   app/
     (app)/meny          Ukesmeny
+    (app)/retter        Rettebank (oppskrifter og ferdigretter)
     (app)/handleliste   Felles handleliste
     (app)/familie       Medlemmer, invitasjoner, innstillinger
     logg-inn            E-post + kode
