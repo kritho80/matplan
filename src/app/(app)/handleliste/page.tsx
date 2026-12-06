@@ -733,73 +733,72 @@ function ItemRow({
   const packs = counted ? null : (summary?.count ?? null);
   return (
     <li className="flex items-center gap-2 px-3 py-2.5">
-      <button
-        role="checkbox"
-        aria-checked={isDone}
-        aria-label={isDone ? `Angre ${item.name}` : `Handlet ${item.name}`}
-        onClick={() => onStatus(isDone ? "needed" : "bought")}
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-white ${
-          isDone
-            ? item.status === "have"
-              ? "border-sky-500 bg-sky-500"
-              : "border-brand-600 bg-brand-600"
-            : "border-stone-300"
-        }`}
-      >
-        {isDone && "✓"}
-      </button>
-      {product && (
-        <span className={isDone ? "opacity-40" : ""}>
-          <ProductThumb product={product} size={36} />
-        </span>
-      )}
       <div
-        className="min-w-0 flex-1"
+        role="button"
+        tabIndex={0}
+        aria-label={isDone ? `Angre ${item.name}` : `Handlet ${item.name}`}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2"
         onClick={() => onStatus(isDone ? "needed" : "bought")}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onStatus(isDone ? "needed" : "bought");
+          }
+        }}
       >
-        <div
-          className={`break-words ${isDone ? "text-stone-400 line-through" : ""}`}
-        >
-          {item.name}
-          {(summary?.amount || showQuantityText) && (
-            <span className="text-stone-500">
-              {" "}
-              · {summary?.amount ?? item.quantity}
-            </span>
-          )}
-          {packs !== null && packs > 1 && (
-            <span className="font-semibold text-stone-700"> · {packs} pk</span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
-          {basis && (
-            <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800 uppercase">
-              Basis
-            </span>
-          )}
-          {product && productSubtitle(product) && (
-            <span>{productSubtitle(product)}</span>
-          )}
-          {summary?.note ? (
-            <span className="w-full text-stone-500">🍽 {summary.note}</span>
-          ) : (
-            meal && <span>🍽 {meal.title}</span>
-          )}
-          {isDone && checkedBy && (
-            <span>
-              {item.status === "have" ? "Har allerede" : "Handlet"} ·{" "}
-              {checkedBy.display_name}
-            </span>
-          )}
-          {!isDone && addedBy && (
-            <span className="inline-flex items-center gap-1">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ background: addedBy.color }}
-              />
-              {addedBy.display_name}
-            </span>
-          )}
+        {product && (
+          <span className={`shrink-0 ${isDone ? "opacity-40" : ""}`}>
+            <ProductThumb product={product} size={36} />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <div
+            className={`break-words ${isDone ? "text-stone-400 line-through" : ""}`}
+          >
+            {item.name}
+            {(summary?.amount || showQuantityText) && (
+              <span className="text-stone-500">
+                {" "}
+                · {summary?.amount ?? item.quantity}
+              </span>
+            )}
+            {packs !== null && packs > 1 && (
+              <span className="font-semibold text-stone-700">
+                {" "}
+                · {packs} pk
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
+            {basis && (
+              <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800 uppercase">
+                Basis
+              </span>
+            )}
+            {product && productSubtitle(product) && (
+              <span>{productSubtitle(product)}</span>
+            )}
+            {summary?.note ? (
+              <span className="w-full text-stone-500">🍽 {summary.note}</span>
+            ) : (
+              meal && <span>🍽 {meal.title}</span>
+            )}
+            {isDone && checkedBy && (
+              <span>
+                {item.status === "have" ? "Har allerede" : "Handlet"} ·{" "}
+                {checkedBy.display_name}
+              </span>
+            )}
+            {!isDone && addedBy && (
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: addedBy.color }}
+                />
+                {addedBy.display_name}
+              </span>
+            )}
+          </div>
         </div>
       </div>
       {counted && onCount && (
