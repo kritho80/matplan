@@ -851,20 +851,13 @@ function ItemRow({
           </select>
         </label>
       )}
-      {isDone ? (
+      {isDone && (
         <button
           className="btn-ghost py-1 text-stone-400"
           onClick={onRemove}
           aria-label={`Fjern ${item.name}`}
         >
           ✕
-        </button>
-      ) : (
-        <button
-          className="rounded-full border border-sky-200 px-3 py-1 text-xs font-medium text-sky-700 active:bg-sky-50"
-          onClick={() => onStatus("have")}
-        >
-          Har
         </button>
       )}
     </li>
