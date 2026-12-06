@@ -206,6 +206,32 @@ export default function ShoppingListPage() {
   // Det du skriver tolkes som «antall + navn», f.eks. «2 toro lasagne». Vi søker på navnet.
   const typed = text.includes("\n") ? null : parseItemLine(text);
 
+  /** + / − på en linje: endrer manuelle ekstra-varer, aldri menyvarene */
+  async function changeRow(row: Row, delta: number) {
+    const { item, extras } = row;
+    if (!row.summary) return changeCount(item, delta);
+    if (delta > 0) {
+      const countable = extras.find((x) => parseCount(x.quantity));
+      if (countable) return changeCount(countable, 1);
+      const { data } = await getSupabase()
+        .from("shopping_items")
+        .insert({
+          name: item.name,
+          quantity: null,
+          product_id: item.product_id,
+          category: categoryOf(item),
+          family_id: family.id,
+          added_by: me.id,
+        })
+        .select("*");
+      if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
+      return;
+    }
+    const bigger = extras.find((x) => extraCount(x) > 1);
+    if (bigger) return changeCount(bigger, -1);
+    const last = extras[extras.length - 1];
+    if (last) await removeItem(last);
+  }
   async function addProduct(p: Product) {
     const quantity = typed?.quantity ?? "1";
     setText("");
@@ -420,8 +446,9 @@ export default function ShoppingListPage() {
             )}
             {g.items.length > 0 ? (
               <ul className="card divide-y divide-stone-100">
-                {buildRows(g.items, products, meals).map(
-                  ({ item, members, summary }) => (
+                {buildRows(g.items, products, meals).map((row) => {
+                  const { item, members, summary } = row;
+                  return (
                     <ItemRow
                       key={item.id}
                       item={item}
@@ -453,12 +480,11 @@ export default function ShoppingListPage() {
                         members.forEach((m) => setStatus(m, st))
                       }
                       onRemove={() => members.forEach((m) => removeItem(m))}
-                      onCount={
-                        summary ? undefined : (d) => changeCount(item, d)
-                      }
+                      counter={row.counter}
+                      onCount={(d) => changeRow(row, d)}
                     />
-                  ),
-                )}
+                  );
+                })}
               </ul>
             ) : (
               !loading && (
@@ -545,19 +571,28 @@ export default function ShoppingListPage() {
 }
 
 type RowSummary = { count: number | null; note: string | null };
+type Counter = { count: number; unit: string | null; canDecrease: boolean };
 type Row = {
   item: ShoppingItem;
   members: ShoppingItem[];
+  /** Manuelt lagt til (ikke fra menyen) */
+  extras: ShoppingItem[];
   summary: RowSummary | null;
+  counter: Counter | null;
 };
 
 function norm(name: string) {
   return name.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+function extraCount(i: ShoppingItem) {
+  return parseCount(i.quantity)?.count ?? 1;
+}
+
 /**
- * Varer fra menyen slås sammen per produkt (eller navn) og regnes om til antall pakker.
- * Manuelt lagte varer står for seg selv, med + / − som før.
+ * Samme produkt (eller navn) slås sammen til én linje, både fra menyen og manuelt lagt til.
+ * Varer fra menyen regnes om til antall pakker; manuelle varer telles som ekstra.
+ * En manuell vare som står alene oppfører seg som før (+ / − på antallet).
  */
 function buildRows(
   list: ShoppingItem[],
@@ -567,26 +602,35 @@ function buildRows(
   const rows: Row[] = [];
   const byKey = new Map<string, Row>();
   for (const i of list) {
-    if (!i.meal_entry_id) {
-      rows.push({ item: i, members: [i], summary: null });
-      continue;
-    }
     const key = i.product_id ? `p:${i.product_id}` : `n:${norm(i.name)}`;
-    const existing = byKey.get(key);
-    if (existing) existing.members.push(i);
-    else {
-      const row: Row = { item: i, members: [i], summary: null };
+    let row = byKey.get(key);
+    if (!row) {
+      row = { item: i, members: [], extras: [], summary: null, counter: null };
       byKey.set(key, row);
       rows.push(row);
     }
+    row.members.push(i);
+    if (!i.meal_entry_id) row.extras.push(i);
+    // Linjen vises med menyvaren som hovedvare
+    else if (!row.item.meal_entry_id) row.item = i;
   }
   for (const r of rows) {
-    if (r.item.meal_entry_id)
-      r.summary = summarize(
-        r.members,
-        r.item.product_id ? products[r.item.product_id] : undefined,
-        meals,
-      );
+    const fromMenu = r.members.filter((m) => m.meal_entry_id);
+    if (!fromMenu.length && r.extras.length === 1) {
+      const c = parseCount(r.item.quantity);
+      r.counter = c ? { ...c, canDecrease: c.count > 1 } : null;
+      continue;
+    }
+    const product = r.item.product_id ? products[r.item.product_id] : undefined;
+    const extra = r.extras.reduce((sum, x) => sum + extraCount(x), 0);
+    const menu = fromMenu.length ? summarize(fromMenu, product, meals) : null;
+    const menuCount = menu ? (menu.count ?? 1) : 0;
+    const count = menuCount + extra;
+    const parts: string[] = [];
+    if (menu && extra) parts.push(`${menuCount} fra meny + ${extra} ekstra`);
+    if (menu?.note) parts.push(menu.note);
+    r.summary = { count, note: parts.join(" · ") || null };
+    r.counter = { count, unit: null, canDecrease: extra > 0 && count > 1 };
   }
   return rows;
 }
@@ -653,6 +697,7 @@ function ItemRow({
   onRemove,
   onCount,
   summary,
+  counter,
 }: {
   item: ShoppingItem;
   meal?: MealInfo;
@@ -666,13 +711,13 @@ function ItemRow({
   onRemove: () => void;
   onCount?: (delta: number) => void;
   summary?: RowSummary | null;
+  counter?: Counter | null;
 }) {
   const isDone = item.status !== "needed";
   // Antall som telles vises ved + / − i stedet for foran navnet
-  const counted = summary ? null : parseCount(item.quantity);
-  const showQuantityText =
-    !summary && item.quantity && (!counted || isDone || !onCount);
-  const packs = summary?.count ?? null;
+  const counted = !isDone && onCount ? (counter ?? null) : null;
+  const showQuantityText = !summary && item.quantity && !counted;
+  const packs = counted ? null : (summary?.count ?? null);
   return (
     <li className="flex items-center gap-2 px-3 py-2.5">
       <button
@@ -741,24 +786,24 @@ function ItemRow({
           )}
         </div>
       </div>
-      {counted && onCount && !isDone && (
+      {counted && onCount && (
         <div className="flex shrink-0 items-center">
+          {counted.canDecrease && (
+            <button
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-lg leading-none text-stone-600 active:bg-stone-100"
+              onClick={() => onCount(-1)}
+              aria-label={`Ett mindre ${item.name}`}
+            >
+              −
+            </button>
+          )}
           {counted.count > 1 && (
-            <>
-              <button
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-lg leading-none text-stone-600 active:bg-stone-100"
-                onClick={() => onCount(-1)}
-                aria-label={`Ett mindre ${item.name}`}
-              >
-                −
-              </button>
-              <span
-                className="min-w-7 text-center text-sm font-semibold tabular-nums"
-                aria-label="Antall"
-              >
-                {formatCount(counted.count, counted.unit)}
-              </span>
-            </>
+            <span
+              className="min-w-7 text-center text-sm font-semibold tabular-nums"
+              aria-label="Antall"
+            >
+              {formatCount(counted.count, counted.unit)}
+            </span>
           )}
           <button
             className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-lg leading-none text-stone-600 active:bg-stone-100"
