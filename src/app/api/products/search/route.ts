@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { cacheLife } from "next/cache";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import type { ExternalProduct } from "@/lib/products";
 import type { ProductUnit } from "@/lib/types";
@@ -7,11 +8,43 @@ import type { ProductUnit } from "@/lib/types";
  * Søker i Kassalapp (kassal.app) og returnerer produkter i vårt format.
  * Nøkkelen KASSALAPP_API_KEY ligger bare på serveren. Uten nøkkel svarer vi med en tom liste.
  */
+/** Kassalapp tillater 60 kall i minuttet. Vi holder oss godt under, per serverinstans. */
+const LIMIT_PER_MINUTE = 50;
+const recentCalls: number[] = [];
+let blockedUntil = 0;
+
+function takeSlot() {
+  const now = Date.now();
+  if (now < blockedUntil) return false;
+  while (recentCalls.length && now - recentCalls[0] > 60_000) recentCalls.shift();
+  if (recentCalls.length >= LIMIT_PER_MINUTE) return false;
+  recentCalls.push(now);
+  return true;
+}
+
+class KassalError extends Error {
+  constructor(
+    public status: number,
+    public retryAfter?: number,
+  ) {
+    super(`Kassalapp ${status}`);
+  }
+}
+
+function getKey() {
+  // Tål mellomrom, anførselstegn og «Bearer » limt inn sammen med nøkkelen.
+  return process.env.KASSALAPP_API_KEY?.trim().replace(/^Bearer\s+/i, "").replace(/^["']|["']$/g, "");
+}
+
+/**
+ * Søker i Kassalapp (kassal.app) og returnerer produkter i vårt format.
+ * Nøkkelen KASSALAPP_API_KEY ligger bare på serveren. Uten nøkkel svarer vi med en tom liste.
+ * Svar mellomlagres et døgn per søkeord, så samme søk ikke bruker av kvoten igjen.
+ */
 export async function GET(request: NextRequest) {
-  const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
-  // Tål mellomrom og «Bearer » limt inn sammen med nøkkelen.
-  const key = process.env.KASSALAPP_API_KEY?.trim().replace(/^Bearer\s+/i, "").replace(/^["']|["']$/g, "");
-  if (!key || q.length < 2) return NextResponse.json({ products: [], enabled: !!key });
+  const q = (request.nextUrl.searchParams.get("q") ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const key = getKey();
+  if (!key || q.length < 3) return NextResponse.json({ products: [], enabled: !!key });
 
   const supabase = await createSupabaseServer();
   const {
@@ -19,24 +52,41 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 });
 
+  try {
+    const products = await searchKassal(q);
+    return NextResponse.json({ products, enabled: true });
+  } catch (e) {
+    if (e instanceof KassalError) {
+      if (e.status === 429) {
+        blockedUntil = Date.now() + (e.retryAfter ?? 60) * 1000;
+        return NextResponse.json({ products: [], enabled: true, error: "Butikksøket har nådd grensen sin. Prøv igjen om et minutt." });
+      }
+      if (e.status === 0) return NextResponse.json({ products: [], enabled: true, error: "Butikksøket er opptatt. Prøv igjen om litt." });
+      return NextResponse.json({ products: [], enabled: true, error: `Kassalapp svarte ${e.status}` });
+    }
+    console.error("[kassalapp] ingen svar", e);
+    return NextResponse.json({ products: [], enabled: true, error: "Kassalapp svarer ikke" });
+  }
+}
+
+async function searchKassal(q: string): Promise<ExternalProduct[]> {
+  "use cache";
+  cacheLife("days");
+
+  if (!takeSlot()) throw new KassalError(0);
   const isEan = /^\d{8,14}$/.test(q);
   const url = isEan
     ? `https://kassal.app/api/v1/products/ean/${q}`
     : `https://kassal.app/api/v1/products?search=${encodeURIComponent(q)}&size=20&unique=1`;
-
-  let res: Response;
-  try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" }, signal: AbortSignal.timeout(6000) });
-  } catch (e) {
-    console.error("[kassalapp] ingen svar", e);
-    return NextResponse.json({ products: [], enabled: true, error: "Kassalapp svarer ikke" });
-  }
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${getKey()}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(6000),
+  });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     console.error(`[kassalapp] ${res.status} for «${q}»: ${body.slice(0, 300)}`);
-    return NextResponse.json({ products: [], enabled: true, error: `Kassalapp svarte ${res.status}` });
+    throw new KassalError(res.status, Number(res.headers.get("retry-after")) || undefined);
   }
-
   const json = await res.json();
   const raw: KassalProduct[] = isEan ? (json?.data?.products ?? []) : (json?.data ?? []);
   console.log(`[kassalapp] «${q}»: ${raw.length} treff`);
@@ -50,7 +100,7 @@ export async function GET(request: NextRequest) {
     seen.add(k);
     products.push(mapped);
   }
-  return NextResponse.json({ products: products.slice(0, 10), enabled: true });
+  return products.slice(0, 10);
 }
 
 type KassalProduct = {

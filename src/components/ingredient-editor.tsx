@@ -198,13 +198,14 @@ function ProductPicker({
       }
       setLoading(true);
       const [l, e] = await Promise.all([searchProducts(term), searchExternalProducts(term, ctrl.signal)]);
+      // Butikksøket (Kassalapp) har en grense på 60 kall i minuttet: vi venter til du har stoppet å skrive.
       if (id !== seq.current) return;
       const known = new Set(l.map((p) => p.ean).filter(Boolean));
       setLocal(l);
       setExternal(e.products.filter((p) => !p.ean || !known.has(p.ean)));
       setStoreNote(e.error ?? (e.enabled ? null : "Butikksøk er ikke satt opp – søker bare i eget register."));
       setLoading(false);
-    }, 250);
+    }, 450);
     return () => {
       clearTimeout(t);
       ctrl.abort();

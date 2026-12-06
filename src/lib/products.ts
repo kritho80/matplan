@@ -65,8 +65,24 @@ export async function searchProducts(q: string, limit = 8): Promise<Product[]> {
   return (data as Product[]) ?? [];
 }
 
-/** Søk i Kassalapp via vår egen server (nøkkelen ligger bare der). Tom liste hvis ikke satt opp. */
-export async function searchExternalProducts(
+type ExternalResult = { products: ExternalProduct[]; enabled: boolean; error?: string };
+const externalCache = new Map<string, ExternalResult>();
+
+/**
+ * Søk i Kassalapp via vår egen server (nøkkelen ligger bare der). Tom liste hvis ikke satt opp.
+ * Vellykkede svar huskes i nettleseren, så samme søk ikke bruker av kvoten (60 kall i minuttet).
+ */
+export async function searchExternalProducts(q: string, signal?: AbortSignal): Promise<ExternalResult> {
+  const k = q.trim().toLowerCase().replace(/\s+/g, " ");
+  if (k.length < 3) return { products: [], enabled: true };
+  const hit = externalCache.get(k);
+  if (hit) return hit;
+  const res = await fetchExternal(k, signal);
+  if (!res.error) externalCache.set(k, res);
+  return res;
+}
+
+async function fetchExternal(
   q: string,
   signal?: AbortSignal,
 ): Promise<{ products: ExternalProduct[]; enabled: boolean; error?: string }> {
