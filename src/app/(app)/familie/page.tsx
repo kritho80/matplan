@@ -6,6 +6,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { MemberSheet } from "@/components/member-sheet";
+import { SetPin } from "@/components/set-pin";
 import { ROLE_LABEL, type Member } from "@/lib/types";
 
 type Invite = { id: string; token: string; role: string; expires_at: string };
@@ -188,11 +189,14 @@ function FamilyPageInner() {
 
         <section className="pb-6">
           <h2 className="mb-2 font-semibold">Konto</h2>
-          <div className="card flex items-center justify-between p-4 text-sm">
-            <span className="truncate text-stone-500">{email}</span>
-            <button className="btn-ghost text-red-600" onClick={logout}>
-              Logg ut
-            </button>
+          <div className="card">
+            <div className="flex items-center justify-between p-4 text-sm">
+              <span className="truncate text-stone-500">{email}</span>
+              <button className="btn-ghost text-red-600" onClick={logout}>
+                Logg ut
+              </button>
+            </div>
+            <SetPin />
           </div>
         </section>
       </div>
