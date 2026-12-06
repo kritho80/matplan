@@ -47,7 +47,9 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
   }, [lines]);
   const pushing = useRef<Promise<string | null> | null>(null);
   const [liveState, setLiveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [staples, setStaples] = useState<FamilyStaple[]>([]);
+  const [staples, setStaples] = useState<FamilyStaple[] | null>(null);
+  // Varer på handlelisten vi allerede har sjekket mot basisvarene (så «Har» bare settes automatisk én gang)
+  const stapleEvaluated = useRef(new Set<string>());
 
   // Nye linjer som er basisvarer merkes «Har» (kan endres før lagring)
   function setLines(next: IngredientDraft[] | ((prev: IngredientDraft[]) => IngredientDraft[])) {
@@ -56,7 +58,7 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
       return value.map((l) =>
         l.stapleChecked && l.key
           ? l
-          : { ...l, key: l.key ?? crypto.randomUUID(), stapleChecked: true, pantry: l.stapleChecked ? l.pantry : l.pantry || (!l.itemId && isStaple(staples, l)) },
+          : { ...l, key: l.key ?? crypto.randomUUID(), stapleChecked: true, pantry: l.stapleChecked ? l.pantry : l.pantry || (!l.itemId && isStaple(staples ?? [], l)) },
       );
     });
   }
@@ -73,6 +75,17 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
   useEffect(() => {
     loadStaples(family.id).then(setStaples);
   }, [family.id]);
+
+  // Basisvarer som allerede ligger på handlelisten som «trengs», settes til «Har» (og synkes til handlelisten)
+  useEffect(() => {
+    if (!staples) return;
+    const fresh = lines.filter((l) => l.itemId && !stapleEvaluated.current.has(l.itemId));
+    if (!fresh.length) return;
+    fresh.forEach((l) => stapleEvaluated.current.add(l.itemId!));
+    const toHave = new Set(fresh.filter((l) => !l.pantry && l.status === "needed" && isStaple(staples, l)).map((l) => l.itemId));
+    if (!toHave.size) return;
+    setLinesState((prev) => prev.map((l) => (l.itemId && toHave.has(l.itemId) ? { ...l, pantry: true } : l)));
+  }, [staples, lines]);
 
   useEffect(() => {
     // Egne retter først, så fellesbanken (uten retter vi allerede har kopiert)
