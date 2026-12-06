@@ -23,7 +23,7 @@ export const ALLERGENS = [
 export const UNITS: ProductUnit[] = ["g", "kg", "ml", "cl", "dl", "l", "stk"];
 
 /** Produkt fra et eksternt register (f.eks. Kassalapp) som ennå ikke er lagret hos oss. */
-export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at"> & { price?: number | null; store?: string | null };
+export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at" | "kind"> & { price?: number | null; store?: string | null };
 
 export function formatSize(p: Pick<Product, "amount" | "unit">) {
   if (!p.amount || !p.unit) return null;
@@ -49,7 +49,8 @@ export async function searchProducts(q: string, limit = 8): Promise<Product[]> {
     const safe = w.replace(/[%_,().]/g, "");
     if (safe) query = query.or(`name.ilike.%${safe}%,brand.ilike.%${safe}%`);
   }
-  const { data } = await query.order("name").limit(limit);
+  // Generelle varer (uten merke) først, så merkevarer
+  const { data } = await query.order("kind", { ascending: false }).order("name").limit(limit);
   return (data as Product[]) ?? [];
 }
 

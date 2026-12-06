@@ -103,6 +103,8 @@ export const DISH_KIND_LABEL: Record<DishKind, string> = {
 
 export type ProductUnit = "g" | "kg" | "ml" | "cl" | "dl" | "l" | "stk";
 export type ProductSource = "manual" | "kassalapp" | "openfoodfacts";
+/** generic = vare uten merke (f.eks. «Lettmelk»), som vi eier dataene til selv. */
+export type ProductKind = "branded" | "generic";
 
 /** Felles produktregister – delt mellom alle familier. */
 export type Product = {
@@ -120,6 +122,7 @@ export type Product = {
   ingredients: string | null;
   description: string | null;
   source: ProductSource;
+  kind: ProductKind;
   external_id: string | null;
   created_by: string | null;
   created_at: string;

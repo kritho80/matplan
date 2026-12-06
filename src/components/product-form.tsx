@@ -51,12 +51,19 @@ export function ProductForm({
       allergens,
       ingredients: ingredients.trim() || null,
     };
+    // Uten merke, leverandør og strekkode er det en generell vare (f.eks. «Lettmelk»)
+    const kind = row.brand || row.vendor || row.ean ? "branded" : "generic";
     setBusy(true);
     setError(null);
     const supabase = getSupabase();
-    const q = product ? supabase.from("products").update(row).eq("id", product.id) : supabase.from("products").insert(row);
+    const q = product ? supabase.from("products").update(row).eq("id", product.id) : supabase.from("products").insert({ ...row, kind });
     const { data, error } = await q.select("*").single();
     setBusy(false);
+    if (error?.code === "23505" && kind === "generic" && !product) {
+      // Finnes allerede som generell vare: bruk den
+      const { data: existing } = await supabase.from("products").select("*").eq("kind", "generic").ilike("name", row.name).maybeSingle();
+      if (existing) return onSaved(existing as Product);
+    }
     if (error) {
       setError(error.code === "23505" ? "Et produkt med denne strekkoden finnes allerede. Søk etter det i stedet." : error.message);
       return;
