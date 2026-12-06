@@ -570,7 +570,12 @@ export default function ShoppingListPage() {
   );
 }
 
-type RowSummary = { count: number | null; note: string | null };
+type RowSummary = {
+  count: number | null;
+  /** Mengden menyen trenger, f.eks. «800 g» */
+  amount: string | null;
+  note: string | null;
+};
 type Counter = { count: number; unit: string | null; canDecrease: boolean };
 type Row = {
   item: ShoppingItem;
@@ -629,7 +634,11 @@ function buildRows(
     const parts: string[] = [];
     if (menu && extra) parts.push(`${menuCount} fra meny + ${extra} ekstra`);
     if (menu?.note) parts.push(menu.note);
-    r.summary = { count, note: parts.join(" · ") || null };
+    r.summary = {
+      count,
+      amount: menu?.amount ?? null,
+      note: parts.join(" · ") || null,
+    };
     r.counter = { count, unit: null, canDecrease: extra > 0 && count > 1 };
   }
   return rows;
@@ -667,15 +676,15 @@ function summarize(
         .filter(Boolean),
     ),
   ];
+  let amount: string | null = null;
+  if (total) amount = formatAmount(total);
+  else if (members.some((m) => m.quantity))
+    amount = members.map((m) => m.quantity || "1").join(" + ");
   const parts: string[] = [];
-  if (total && total.base !== "stk")
-    parts.push(
-      `Totalt ${formatAmount(total)}${pack && count ? ` (${count} × ${formatAmount(pack)})` : ""}`,
-    );
-  else if (!total && members.some((m) => m.quantity))
-    parts.push(members.map((m) => m.quantity || "1").join(" + "));
+  if (total && pack && count && total.base !== "stk")
+    parts.push(`${count} × ${formatAmount(pack)}`);
   if (mealNames.length) parts.push(mealNames.join(", "));
-  return { count, note: parts.join(" · ") || null };
+  return { count, amount, note: parts.join(" · ") || null };
 }
 
 function shortMeal(m?: MealInfo) {
@@ -747,13 +756,16 @@ function ItemRow({
         <div
           className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}
         >
-          {packs !== null && packs > 1 && (
-            <span className="font-semibold text-stone-700">{packs} × </span>
-          )}
-          {showQuantityText && (
-            <span className="text-stone-500">{item.quantity} </span>
-          )}
           {item.name}
+          {(summary?.amount || showQuantityText) && (
+            <span className="text-stone-500">
+              {" "}
+              · {summary?.amount ?? item.quantity}
+            </span>
+          )}
+          {packs !== null && packs > 1 && (
+            <span className="font-semibold text-stone-700"> · {packs} pk</span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
           {basis && (
