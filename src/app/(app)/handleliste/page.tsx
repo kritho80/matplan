@@ -5,6 +5,13 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { formatCount, parseCount, parseItemLine } from "@/lib/items";
+import {
+  formatAmount,
+  packSize,
+  packsFor,
+  parseAmount,
+  type Amount,
+} from "@/lib/amounts";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
 import { isStaple, loadStaples } from "@/lib/staples";
 import type {
@@ -413,34 +420,45 @@ export default function ShoppingListPage() {
             )}
             {g.items.length > 0 ? (
               <ul className="card divide-y divide-stone-100">
-                {g.items.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    meal={
-                      grouping === "all" && item.meal_entry_id
-                        ? meals[item.meal_entry_id]
-                        : undefined
-                    }
-                    product={
-                      item.product_id ? products[item.product_id] : undefined
-                    }
-                    category={
-                      grouping === "store" ? categoryOf(item) : undefined
-                    }
-                    onCategory={(c) => setCategory(item, c)}
-                    basis={isStaple(staples, item)}
-                    addedBy={
-                      item.added_by ? membersById[item.added_by] : undefined
-                    }
-                    checkedBy={
-                      item.checked_by ? membersById[item.checked_by] : undefined
-                    }
-                    onStatus={(s) => setStatus(item, s)}
-                    onRemove={() => removeItem(item)}
-                    onCount={(d) => changeCount(item, d)}
-                  />
-                ))}
+                {buildRows(g.items, products, meals).map(
+                  ({ item, members, summary }) => (
+                    <ItemRow
+                      key={item.id}
+                      item={item}
+                      summary={summary}
+                      meal={
+                        grouping === "all" && item.meal_entry_id
+                          ? meals[item.meal_entry_id]
+                          : undefined
+                      }
+                      product={
+                        item.product_id ? products[item.product_id] : undefined
+                      }
+                      category={
+                        grouping === "store" ? categoryOf(item) : undefined
+                      }
+                      onCategory={(c) =>
+                        members.forEach((m) => setCategory(m, c))
+                      }
+                      basis={isStaple(staples, item)}
+                      addedBy={
+                        item.added_by ? membersById[item.added_by] : undefined
+                      }
+                      checkedBy={
+                        item.checked_by
+                          ? membersById[item.checked_by]
+                          : undefined
+                      }
+                      onStatus={(st) =>
+                        members.forEach((m) => setStatus(m, st))
+                      }
+                      onRemove={() => members.forEach((m) => removeItem(m))}
+                      onCount={
+                        summary ? undefined : (d) => changeCount(item, d)
+                      }
+                    />
+                  ),
+                )}
               </ul>
             ) : (
               !loading && (
@@ -478,35 +496,42 @@ export default function ShoppingListPage() {
                       </h3>
                     )}
                     <ul className="card divide-y divide-stone-100">
-                      {g.items.map((item) => (
-                        <ItemRow
-                          key={item.id}
-                          item={item}
-                          meal={
-                            grouping !== "meal" && item.meal_entry_id
-                              ? meals[item.meal_entry_id]
-                              : undefined
-                          }
-                          product={
-                            item.product_id
-                              ? products[item.product_id]
-                              : undefined
-                          }
-                          basis={isStaple(staples, item)}
-                          addedBy={
-                            item.added_by
-                              ? membersById[item.added_by]
-                              : undefined
-                          }
-                          checkedBy={
-                            item.checked_by
-                              ? membersById[item.checked_by]
-                              : undefined
-                          }
-                          onStatus={(s) => setStatus(item, s)}
-                          onRemove={() => removeItem(item)}
-                        />
-                      ))}
+                      {buildRows(g.items, products, meals).map(
+                        ({ item, members, summary }) => (
+                          <ItemRow
+                            key={item.id}
+                            item={item}
+                            summary={summary}
+                            meal={
+                              grouping !== "meal" && item.meal_entry_id
+                                ? meals[item.meal_entry_id]
+                                : undefined
+                            }
+                            product={
+                              item.product_id
+                                ? products[item.product_id]
+                                : undefined
+                            }
+                            basis={isStaple(staples, item)}
+                            addedBy={
+                              item.added_by
+                                ? membersById[item.added_by]
+                                : undefined
+                            }
+                            checkedBy={
+                              item.checked_by
+                                ? membersById[item.checked_by]
+                                : undefined
+                            }
+                            onStatus={(st) =>
+                              members.forEach((m) => setStatus(m, st))
+                            }
+                            onRemove={() =>
+                              members.forEach((m) => removeItem(m))
+                            }
+                          />
+                        ),
+                      )}
                     </ul>
                   </div>
                 ))}
@@ -517,6 +542,102 @@ export default function ShoppingListPage() {
       </div>
     </>
   );
+}
+
+type RowSummary = { count: number | null; note: string | null };
+type Row = {
+  item: ShoppingItem;
+  members: ShoppingItem[];
+  summary: RowSummary | null;
+};
+
+function norm(name: string) {
+  return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/**
+ * Varer fra menyen slås sammen per produkt (eller navn) og regnes om til antall pakker.
+ * Manuelt lagte varer står for seg selv, med + / − som før.
+ */
+function buildRows(
+  list: ShoppingItem[],
+  products: Record<string, Product>,
+  meals: Record<string, MealInfo>,
+): Row[] {
+  const rows: Row[] = [];
+  const byKey = new Map<string, Row>();
+  for (const i of list) {
+    if (!i.meal_entry_id) {
+      rows.push({ item: i, members: [i], summary: null });
+      continue;
+    }
+    const key = i.product_id ? `p:${i.product_id}` : `n:${norm(i.name)}`;
+    const existing = byKey.get(key);
+    if (existing) existing.members.push(i);
+    else {
+      const row: Row = { item: i, members: [i], summary: null };
+      byKey.set(key, row);
+      rows.push(row);
+    }
+  }
+  for (const r of rows) {
+    if (r.item.meal_entry_id)
+      r.summary = summarize(
+        r.members,
+        r.item.product_id ? products[r.item.product_id] : undefined,
+        meals,
+      );
+  }
+  return rows;
+}
+
+function summarize(
+  members: ShoppingItem[],
+  product: Product | undefined,
+  meals: Record<string, MealInfo>,
+): RowSummary {
+  const pack = packSize(product);
+  const amounts = members.map((m) => {
+    const a = parseAmount(m.quantity);
+    // «1» / «2 stk» på et produkt som selges i vekt/volum = antall pakker
+    if (a && a.base === "stk" && pack && pack.base !== "stk")
+      return { value: a.value * pack.value, base: pack.base };
+    return a;
+  });
+  const bases = new Set(amounts.map((a) => a?.base));
+  let count: number | null = null;
+  let total: Amount | null = null;
+  if (!amounts.includes(null) && bases.size === 1) {
+    total = {
+      value: amounts.reduce((sum, a) => sum + a!.value, 0),
+      base: amounts[0]!.base,
+    };
+    count = packsFor(total, pack);
+  }
+  const mealNames = [
+    ...new Set(
+      members
+        .map((m) =>
+          m.meal_entry_id ? shortMeal(meals[m.meal_entry_id]) : null,
+        )
+        .filter(Boolean),
+    ),
+  ];
+  const parts: string[] = [];
+  if (total && total.base !== "stk")
+    parts.push(
+      `Totalt ${formatAmount(total)}${pack && count ? ` (${count} × ${formatAmount(pack)})` : ""}`,
+    );
+  else if (!total && members.some((m) => m.quantity))
+    parts.push(members.map((m) => m.quantity || "1").join(" + "));
+  if (mealNames.length) parts.push(mealNames.join(", "));
+  return { count, note: parts.join(" · ") || null };
+}
+
+function shortMeal(m?: MealInfo) {
+  if (!m) return null;
+  const d = fromISO(m.date);
+  return `${m.title} (${WEEKDAYS[(d.getDay() + 6) % 7].slice(0, 3).toLowerCase()})`;
 }
 
 function ItemRow({
@@ -531,6 +652,7 @@ function ItemRow({
   onStatus,
   onRemove,
   onCount,
+  summary,
 }: {
   item: ShoppingItem;
   meal?: MealInfo;
@@ -543,11 +665,14 @@ function ItemRow({
   onStatus: (s: ItemStatus) => void;
   onRemove: () => void;
   onCount?: (delta: number) => void;
+  summary?: RowSummary | null;
 }) {
   const isDone = item.status !== "needed";
   // Antall som telles vises ved + / − i stedet for foran navnet
-  const counted = parseCount(item.quantity);
-  const showQuantityText = item.quantity && (!counted || isDone || !onCount);
+  const counted = summary ? null : parseCount(item.quantity);
+  const showQuantityText =
+    !summary && item.quantity && (!counted || isDone || !onCount);
+  const packs = summary?.count ?? null;
   return (
     <li className="flex items-center gap-2 px-3 py-2.5">
       <button
@@ -577,6 +702,9 @@ function ItemRow({
         <div
           className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}
         >
+          {packs !== null && packs > 1 && (
+            <span className="font-semibold text-stone-700">{packs} × </span>
+          )}
           {showQuantityText && (
             <span className="text-stone-500">{item.quantity} </span>
           )}
@@ -591,7 +719,11 @@ function ItemRow({
           {product && productSubtitle(product) && (
             <span>{productSubtitle(product)}</span>
           )}
-          {meal && <span>🍽 {meal.title}</span>}
+          {summary?.note ? (
+            <span className="w-full text-stone-500">🍽 {summary.note}</span>
+          ) : (
+            meal && <span>🍽 {meal.title}</span>
+          )}
           {isDone && checkedBy && (
             <span>
               {item.status === "have" ? "Har allerede" : "Handlet"} ·{" "}
