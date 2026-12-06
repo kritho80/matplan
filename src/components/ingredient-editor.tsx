@@ -182,6 +182,7 @@ function ProductPicker({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [storeNote, setStoreNote] = useState<string | null>(null);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -200,7 +201,8 @@ function ProductPicker({
       if (id !== seq.current) return;
       const known = new Set(l.map((p) => p.ean).filter(Boolean));
       setLocal(l);
-      setExternal(e.filter((p) => !p.ean || !known.has(p.ean)));
+      setExternal(e.products.filter((p) => !p.ean || !known.has(p.ean)));
+      setStoreNote(e.error ?? (e.enabled ? null : "Butikksøk er ikke satt opp – søker bare i eget register."));
       setLoading(false);
     }, 250);
     return () => {
@@ -292,6 +294,7 @@ function ProductPicker({
           </>
         )}
       </ul>
+      {term.length >= 2 && storeNote && !loading && <p className="px-3 pb-2 text-xs text-stone-500">{storeNote}</p>}
       {error && <p className="px-3 pb-3 text-sm text-red-600">{error}</p>}
     </div>
   );

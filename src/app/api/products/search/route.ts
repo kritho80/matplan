@@ -26,13 +26,19 @@ export async function GET(request: NextRequest) {
   let res: Response;
   try {
     res = await fetch(url, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" }, signal: AbortSignal.timeout(6000) });
-  } catch {
+  } catch (e) {
+    console.error("[kassalapp] ingen svar", e);
     return NextResponse.json({ products: [], enabled: true, error: "Kassalapp svarer ikke" });
   }
-  if (!res.ok) return NextResponse.json({ products: [], enabled: true, error: `Kassalapp ${res.status}` });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    console.error(`[kassalapp] ${res.status} for «${q}»: ${body.slice(0, 300)}`);
+    return NextResponse.json({ products: [], enabled: true, error: `Kassalapp svarte ${res.status}` });
+  }
 
   const json = await res.json();
   const raw: KassalProduct[] = isEan ? (json?.data?.products ?? []) : (json?.data ?? []);
+  console.log(`[kassalapp] «${q}»: ${raw.length} treff`);
   const seen = new Set<string>();
   const products: ExternalProduct[] = [];
   for (const p of raw) {

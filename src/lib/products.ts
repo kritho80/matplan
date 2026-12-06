@@ -66,14 +66,18 @@ export async function searchProducts(q: string, limit = 8): Promise<Product[]> {
 }
 
 /** Søk i Kassalapp via vår egen server (nøkkelen ligger bare der). Tom liste hvis ikke satt opp. */
-export async function searchExternalProducts(q: string, signal?: AbortSignal): Promise<ExternalProduct[]> {
+export async function searchExternalProducts(
+  q: string,
+  signal?: AbortSignal,
+): Promise<{ products: ExternalProduct[]; enabled: boolean; error?: string }> {
   try {
     const res = await fetch(`/api/products/search?q=${encodeURIComponent(q)}`, { signal });
-    if (!res.ok) return [];
-    const json = (await res.json()) as { products: ExternalProduct[] };
-    return json.products ?? [];
-  } catch {
-    return [];
+    if (!res.ok) return { products: [], enabled: true, error: `Butikksøket feilet (${res.status})` };
+    const json = (await res.json()) as { products?: ExternalProduct[]; enabled?: boolean; error?: string };
+    return { products: json.products ?? [], enabled: !!json.enabled, error: json.error };
+  } catch (e) {
+    if ((e as Error)?.name === "AbortError") return { products: [], enabled: true };
+    return { products: [], enabled: true, error: "Butikksøket svarer ikke" };
   }
 }
 
