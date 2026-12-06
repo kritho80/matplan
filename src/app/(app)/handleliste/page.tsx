@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
-import { parseItemLine } from "@/lib/items";
+import { formatCount, parseCount, parseItemLine } from "@/lib/items";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
 import { isStaple, loadStaples } from "@/lib/staples";
 import type {
@@ -254,6 +254,24 @@ export default function ShoppingListPage() {
     if (error) load();
   }
 
+  /** Endrer antallet med + / − (bare for varer som telles, f.eks. «2» eller «3 stk»). */
+  async function changeCount(item: ShoppingItem, delta: number) {
+    const c = parseCount(item.quantity);
+    if (!c) return;
+    const count = Math.max(1, c.count + delta);
+    if (count === c.count) return;
+    // 1 uten enhet vises ikke, så vi lagrer det som tomt
+    const quantity = count === 1 && !c.unit ? null : formatCount(count, c.unit);
+    setItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, quantity } : i)),
+    );
+    const { error } = await getSupabase()
+      .from("shopping_items")
+      .update({ quantity })
+      .eq("id", item.id);
+    if (error) load();
+  }
+
   async function removeItem(item: ShoppingItem) {
     setItems((prev) => prev.filter((i) => i.id !== item.id));
     await getSupabase().from("shopping_items").delete().eq("id", item.id);
@@ -420,6 +438,7 @@ export default function ShoppingListPage() {
                     }
                     onStatus={(s) => setStatus(item, s)}
                     onRemove={() => removeItem(item)}
+                    onCount={(d) => changeCount(item, d)}
                   />
                 ))}
               </ul>
@@ -511,6 +530,7 @@ function ItemRow({
   checkedBy,
   onStatus,
   onRemove,
+  onCount,
 }: {
   item: ShoppingItem;
   meal?: MealInfo;
@@ -522,10 +542,14 @@ function ItemRow({
   checkedBy?: Member;
   onStatus: (s: ItemStatus) => void;
   onRemove: () => void;
+  onCount?: (delta: number) => void;
 }) {
   const isDone = item.status !== "needed";
+  // Antall som telles vises ved + / − i stedet for foran navnet
+  const counted = parseCount(item.quantity);
+  const showQuantityText = item.quantity && (!counted || isDone || !onCount);
   return (
-    <li className="flex items-center gap-3 px-3 py-2.5">
+    <li className="flex items-center gap-2 px-3 py-2.5">
       <button
         role="checkbox"
         aria-checked={isDone}
@@ -553,7 +577,7 @@ function ItemRow({
         <div
           className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}
         >
-          {item.quantity && (
+          {showQuantityText && (
             <span className="text-stone-500">{item.quantity} </span>
           )}
           {item.name}
@@ -585,6 +609,34 @@ function ItemRow({
           )}
         </div>
       </div>
+      {counted && onCount && !isDone && (
+        <div className="flex shrink-0 items-center">
+          {counted.count > 1 && (
+            <>
+              <button
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-lg leading-none text-stone-600 active:bg-stone-100"
+                onClick={() => onCount(-1)}
+                aria-label={`Ett mindre ${item.name}`}
+              >
+                −
+              </button>
+              <span
+                className="min-w-7 text-center text-sm font-semibold tabular-nums"
+                aria-label="Antall"
+              >
+                {formatCount(counted.count, counted.unit)}
+              </span>
+            </>
+          )}
+          <button
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-lg leading-none text-stone-600 active:bg-stone-100"
+            onClick={() => onCount(1)}
+            aria-label={`Ett til ${item.name}`}
+          >
+            +
+          </button>
+        </div>
+      )}
       {category && onCategory && !isDone && (
         <label className="relative shrink-0" title="Endre kategori">
           <span

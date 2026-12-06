@@ -21,3 +21,23 @@ export function parseItemLine(line: string): { name: string; quantity: string | 
 function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+const COUNT_UNITS = ["stk", "pk", "pakke", "pakker", "boks", "bokser", "pose", "poser", "flaske", "flasker", "beger", "glass", "brett", "kartong"];
+
+/**
+ * Antall som kan telles med + og −: tomt (= 1), «3» eller «2 stk»/«2 pk».
+ * Mengder som «400 g» eller «1,5 l» telles ikke (da vises teksten som før).
+ */
+export function parseCount(quantity: string | null | undefined): { count: number; unit: string | null } | null {
+  const q = (quantity ?? "").trim();
+  if (!q) return { count: 1, unit: null };
+  const m = q.match(/^(\d+)\s*([\p{L}.]+)?$/u);
+  if (!m) return null;
+  const unit = m[2]?.replace(/\.$/, "").toLowerCase() ?? null;
+  if (unit && !COUNT_UNITS.includes(unit)) return null;
+  return { count: Number(m[1]), unit: m[2] ?? null };
+}
+
+export function formatCount(count: number, unit: string | null) {
+  return unit ? `${count} ${unit}` : String(count);
+}
