@@ -6,7 +6,9 @@ import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { parseItemLine } from "@/lib/items";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
+import { isStaple, loadStaples } from "@/lib/staples";
 import type {
+  FamilyStaple,
   ItemStatus,
   MealEntry,
   Member,
@@ -50,11 +52,16 @@ export default function ShoppingListPage() {
   const [loading, setLoading] = useState(true);
   const [showDone, setShowDone] = useState(true);
   const [newProductName, setNewProductName] = useState<string | null>(null);
+  const [staples, setStaples] = useState<FamilyStaple[]>([]);
   const [products, setProducts] = useState<Record<string, Product>>({});
   const productsRef = useRef(products);
   useEffect(() => {
     productsRef.current = products;
   }, [products]);
+
+  useEffect(() => {
+    loadStaples(family.id).then(setStaples);
+  }, [family.id]);
 
   const membersById = useMemo(
     () => Object.fromEntries(members.map((m) => [m.id, m])),
@@ -404,6 +411,7 @@ export default function ShoppingListPage() {
                       grouping === "store" ? categoryOf(item) : undefined
                     }
                     onCategory={(c) => setCategory(item, c)}
+                    basis={isStaple(staples, item)}
                     addedBy={
                       item.added_by ? membersById[item.added_by] : undefined
                     }
@@ -465,6 +473,7 @@ export default function ShoppingListPage() {
                               ? products[item.product_id]
                               : undefined
                           }
+                          basis={isStaple(staples, item)}
                           addedBy={
                             item.added_by
                               ? membersById[item.added_by]
@@ -497,6 +506,7 @@ function ItemRow({
   product,
   category,
   onCategory,
+  basis,
   addedBy,
   checkedBy,
   onStatus,
@@ -507,6 +517,7 @@ function ItemRow({
   product?: Product;
   category?: StoreCategoryId;
   onCategory?: (c: StoreCategoryId) => void;
+  basis?: boolean;
   addedBy?: Member;
   checkedBy?: Member;
   onStatus: (s: ItemStatus) => void;
@@ -548,6 +559,11 @@ function ItemRow({
           {item.name}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
+          {basis && (
+            <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800 uppercase">
+              Basis
+            </span>
+          )}
           {product && productSubtitle(product) && (
             <span>{productSubtitle(product)}</span>
           )}

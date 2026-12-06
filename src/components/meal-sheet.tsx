@@ -486,7 +486,7 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
             </span>
           )}
         </div>
-        <IngredientEditor value={lines} onChange={setLines} />
+        <IngredientEditor value={lines} onChange={setLines} isBasis={(l) => !!staples && isStaple(staples, l)} />
         {lines.some((l) => l.status === "bought") && <p className="mt-1 text-xs text-stone-400">Varer som allerede er handlet beholder statusen sin.</p>}
       </div>
 

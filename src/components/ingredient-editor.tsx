@@ -17,10 +17,13 @@ export function IngredientEditor({
   value,
   onChange,
   firstLabel,
+  isBasis,
 }: {
   value: IngredientDraft[];
   onChange: (v: IngredientDraft[]) => void;
   firstLabel?: string;
+  /** Er linjen en av husstandens basisvarer? Viser da en liten «Basis»-etikett. */
+  isBasis?: (row: IngredientDraft) => boolean;
 }) {
   const [picking, setPicking] = useState(false);
   const [newProductName, setNewProductName] = useState<string | null>(null);
@@ -33,14 +36,33 @@ export function IngredientEditor({
   }
 
   function addProduct(p: Product) {
-    onChange([...value, { name: productLabel(p), quantity: "1", pantry: false, product_id: p.id, product: p }]);
+    onChange([
+      ...value,
+      {
+        name: productLabel(p),
+        quantity: "1",
+        pantry: false,
+        product_id: p.id,
+        product: p,
+      },
+    ]);
     setPicking(false);
     setNewProductName(null);
   }
 
   function addFreeText(text: string) {
     const parsed = parseItemLine(text);
-    if (parsed) onChange([...value, { name: parsed.name, quantity: parsed.quantity, pantry: false, product_id: null, product: null }]);
+    if (parsed)
+      onChange([
+        ...value,
+        {
+          name: parsed.name,
+          quantity: parsed.quantity,
+          pantry: false,
+          product_id: null,
+          product: null,
+        },
+      ]);
     setPicking(false);
   }
 
@@ -49,7 +71,13 @@ export function IngredientEditor({
       .split("\n")
       .map(parseItemLine)
       .filter((x): x is NonNullable<typeof x> => !!x)
-      .map((p) => ({ name: p.name, quantity: p.quantity, pantry: false, product_id: null, product: null }));
+      .map((p) => ({
+        name: p.name,
+        quantity: p.quantity,
+        pantry: false,
+        product_id: null,
+        product: null,
+      }));
     if (parsed.length) onChange([...value, ...parsed]);
     setBulk("");
     setBulkOpen(false);
@@ -66,32 +94,66 @@ export function IngredientEditor({
                   product={row.product}
                   onCancel={() => setEditing(null)}
                   onSaved={(p) => {
-                    update(i, { product: p, product_id: p.id, name: productLabel(p) });
+                    update(i, {
+                      product: p,
+                      product_id: p.id,
+                      name: productLabel(p),
+                    });
                     setEditing(null);
                   }}
                 />
               </li>
             ) : (
               <li key={i} className="flex items-center gap-2 px-2 py-2">
-                <ProductThumb product={row.product} size={36} />
-                <div className="min-w-0 flex-1">
-                  {row.product ? (
-                    <button type="button" className="block w-full text-left" onClick={() => setEditing(i)} title="Vis eller endre produktet">
-                      <span className="block truncate">{row.name}</span>
-                      <span className="block truncate text-xs text-stone-500">
-                        {[productSubtitle(row.product), row.product.allergens.length ? `⚠️ ${row.product.allergens.join(", ")}` : null]
-                          .filter(Boolean)
-                          .join(" · ") || "Produkt"}
-                      </span>
-                    </button>
-                  ) : (
-                    <input
-                      className="w-full rounded-lg px-1 py-1.5 outline-none focus:bg-stone-50"
-                      placeholder={i === 0 && firstLabel ? firstLabel : "Ingrediens"}
-                      value={row.name}
-                      onChange={(e) => update(i, { name: e.target.value })}
-                      aria-label="Ingrediens"
-                    />
+                <ProductThumb
+                  product={
+                    row.product ??
+                    (row.name.trim()
+                      ? { name: row.name, image_url: null }
+                      : null)
+                  }
+                  size={36}
+                />
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    {row.product ? (
+                      <button
+                        type="button"
+                        className="block w-full text-left"
+                        onClick={() => setEditing(i)}
+                        title="Vis eller endre produktet"
+                      >
+                        <span className="block truncate">{row.name}</span>
+                        <span className="block truncate text-xs text-stone-500">
+                          {[
+                            productSubtitle(row.product),
+                            row.product.allergens.length
+                              ? `⚠️ ${row.product.allergens.join(", ")}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "Produkt"}
+                        </span>
+                      </button>
+                    ) : (
+                      <input
+                        className="w-full rounded-lg px-1 py-1.5 outline-none focus:bg-stone-50"
+                        placeholder={
+                          i === 0 && firstLabel ? firstLabel : "Ingrediens"
+                        }
+                        value={row.name}
+                        onChange={(e) => update(i, { name: e.target.value })}
+                        aria-label="Ingrediens"
+                      />
+                    )}
+                  </div>
+                  {isBasis?.(row) && (
+                    <span
+                      className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 uppercase"
+                      title="Basisvare – står på husstandens basisliste"
+                    >
+                      Basis
+                    </span>
                   )}
                 </div>
                 <input
@@ -105,7 +167,9 @@ export function IngredientEditor({
                   type="button"
                   onClick={() => update(i, { pantry: !row.pantry })}
                   className={`shrink-0 rounded-full border px-2 py-1 text-xs font-medium ${
-                    row.pantry ? "border-sky-500 bg-sky-50 text-sky-700" : "border-stone-200 text-stone-400"
+                    row.pantry
+                      ? "border-sky-500 bg-sky-50 text-sky-700"
+                      : "border-stone-200 text-stone-400"
                   }`}
                   title="Har vanligvis – legges på handlelisten som «Har»"
                   aria-pressed={row.pantry}
@@ -127,15 +191,32 @@ export function IngredientEditor({
       )}
 
       {newProductName !== null ? (
-        <ProductForm initialName={newProductName} onSaved={addProduct} onCancel={() => setNewProductName(null)} />
+        <ProductForm
+          initialName={newProductName}
+          onSaved={addProduct}
+          onCancel={() => setNewProductName(null)}
+        />
       ) : picking ? (
-        <ProductPicker onPick={addProduct} onFreeText={addFreeText} onNewProduct={(n) => setNewProductName(n)} onClose={() => setPicking(false)} />
+        <ProductPicker
+          onPick={addProduct}
+          onFreeText={addFreeText}
+          onNewProduct={(n) => setNewProductName(n)}
+          onClose={() => setPicking(false)}
+        />
       ) : (
         <div className="flex gap-2">
-          <button type="button" className="btn-secondary flex-1 py-2.5 text-sm" onClick={() => setPicking(true)}>
+          <button
+            type="button"
+            className="btn-secondary flex-1 py-2.5 text-sm"
+            onClick={() => setPicking(true)}
+          >
             + Legg til ingrediens
           </button>
-          <button type="button" className="btn-ghost px-3 text-sm" onClick={() => setBulkOpen((o) => !o)}>
+          <button
+            type="button"
+            className="btn-ghost px-3 text-sm"
+            onClick={() => setBulkOpen((o) => !o)}
+          >
             Lim inn liste
           </button>
         </div>
@@ -150,7 +231,12 @@ export function IngredientEditor({
             value={bulk}
             onChange={(e) => setBulk(e.target.value)}
           />
-          <button type="button" className="btn-secondary w-full py-2 text-sm" onClick={addBulk} disabled={!bulk.trim()}>
+          <button
+            type="button"
+            className="btn-secondary w-full py-2 text-sm"
+            onClick={addBulk}
+            disabled={!bulk.trim()}
+          >
             Legg til linjene
           </button>
         </div>
