@@ -1,12 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { parseItemLine } from "@/lib/items";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
-import type { ItemStatus, MealEntry, Member, ShoppingItem } from "@/lib/types";
+import type { ItemStatus, MealEntry, Member, Product, ShoppingItem } from "@/lib/types";
+import { ProductSuggestions } from "@/components/product-picker";
+import { ProductForm } from "@/components/product-form";
+import { ProductThumb } from "@/components/product-thumb";
+import { productLabel, productSubtitle } from "@/lib/products";
+
+const ITEM_SELECT = "*, product:products(*)";
 
 type Grouping = "all" | "meal";
 type MealInfo = Pick<MealEntry, "id" | "title" | "date">;
@@ -19,6 +25,12 @@ export default function ShoppingListPage() {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [showDone, setShowDone] = useState(true);
+  const [newProductName, setNewProductName] = useState<string | null>(null);
+  const [products, setProducts] = useState<Record<string, Product>>({});
+  const productsRef = useRef(products);
+  useEffect(() => {
+    productsRef.current = products;
+  }, [products]);
 
   const membersById = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members]);
 
@@ -28,13 +40,26 @@ export default function ShoppingListPage() {
     setMeals((prev) => ({ ...prev, ...Object.fromEntries(((data as MealInfo[]) ?? []).map((m) => [m.id, m])) }));
   }, []);
 
+  const rememberProducts = useCallback((rows: ShoppingItem[]) => {
+    const found = rows.filter((r) => r.product).map((r) => [r.product!.id, r.product!] as const);
+    if (found.length) setProducts((prev) => ({ ...prev, ...Object.fromEntries(found) }));
+  }, []);
+
+  // Sanntidsrader har ikke produktet med, så vi henter de vi mangler.
+  const loadProducts = useCallback(async (ids: string[]) => {
+    if (!ids.length) return;
+    const { data } = await getSupabase().from("products").select("*").in("id", ids);
+    setProducts((prev) => ({ ...prev, ...Object.fromEntries(((data as Product[]) ?? []).map((p) => [p.id, p])) }));
+  }, []);
+
   const load = useCallback(async () => {
-    const { data } = await getSupabase().from("shopping_items").select("*").eq("family_id", family.id).order("created_at");
+    const { data } = await getSupabase().from("shopping_items").select(ITEM_SELECT).eq("family_id", family.id).order("created_at");
     const list = (data as ShoppingItem[]) ?? [];
+    rememberProducts(list);
     setItems(list);
     setLoading(false);
     await loadMeals([...new Set(list.map((i) => i.meal_entry_id).filter((x): x is string => !!x))]);
-  }, [family.id, loadMeals]);
+  }, [family.id, loadMeals, rememberProducts]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -62,6 +87,7 @@ export default function ShoppingListPage() {
               return copy;
             });
             if (row.meal_entry_id) loadMeals([row.meal_entry_id]);
+            if (row.product_id && !productsRef.current[row.product_id]) loadProducts([row.product_id]);
           }
         },
       )
@@ -75,16 +101,35 @@ export default function ShoppingListPage() {
       supabase.removeChannel(channel);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [family.id, load, loadMeals]);
+  }, [family.id, load, loadMeals, loadProducts]);
 
-  async function addItem(e: React.FormEvent) {
+  function addItem(e: React.FormEvent) {
     e.preventDefault();
+    addText();
+  }
+
+  async function addText() {
     const parsed = text.split("\n").map(parseItemLine).filter((x): x is NonNullable<typeof x> => !!x);
     if (!parsed.length) return;
     setText("");
     const { data } = await getSupabase()
       .from("shopping_items")
       .insert(parsed.map((p) => ({ ...p, family_id: family.id, added_by: me.id })))
+      .select("*");
+    if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
+  }
+
+  // Det du skriver tolkes som «antall + navn», f.eks. «2 toro lasagne». Vi søker på navnet.
+  const typed = text.includes("\n") ? null : parseItemLine(text);
+
+  async function addProduct(p: Product) {
+    const quantity = typed?.quantity ?? "1";
+    setText("");
+    setNewProductName(null);
+    setProducts((prev) => ({ ...prev, [p.id]: p }));
+    const { data } = await getSupabase()
+      .from("shopping_items")
+      .insert({ name: productLabel(p), quantity, product_id: p.id, family_id: family.id, added_by: me.id })
       .select("*");
     if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
   }
@@ -145,11 +190,31 @@ export default function ShoppingListPage() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           enterKeyHint="done"
+          aria-label="Legg til vare eller søk etter produkt"
         />
         <button className="btn-primary px-5" disabled={!text.trim()} aria-label="Legg til">
           +
         </button>
       </form>
+
+      {newProductName !== null ? (
+        <div className="px-4 pt-2">
+          <ProductForm initialName={newProductName} onSaved={addProduct} onCancel={() => setNewProductName(null)} />
+        </div>
+      ) : (
+        typed &&
+        typed.name.trim().length >= 2 && (
+          <div className="card mx-4 mt-2 overflow-hidden">
+            <ProductSuggestions
+              q={typed.name}
+              onPick={addProduct}
+              onNewProduct={(n) => setNewProductName(n)}
+              onFreeText={() => addText()}
+              freeTextLabel={() => `Legg til «${text.trim()}» som tekst`}
+            />
+          </div>
+        )
+      )}
 
       <div className="mx-4 mt-3 grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
         {(["all", "meal"] as const).map((g) => (
@@ -174,6 +239,7 @@ export default function ShoppingListPage() {
                     key={item.id}
                     item={item}
                     meal={grouping === "all" && item.meal_entry_id ? meals[item.meal_entry_id] : undefined}
+                    product={item.product_id ? products[item.product_id] : undefined}
                     addedBy={item.added_by ? membersById[item.added_by] : undefined}
                     checkedBy={item.checked_by ? membersById[item.checked_by] : undefined}
                     onStatus={(s) => setStatus(item, s)}
@@ -204,6 +270,7 @@ export default function ShoppingListPage() {
                     key={item.id}
                     item={item}
                     meal={item.meal_entry_id ? meals[item.meal_entry_id] : undefined}
+                    product={item.product_id ? products[item.product_id] : undefined}
                     addedBy={item.added_by ? membersById[item.added_by] : undefined}
                     checkedBy={item.checked_by ? membersById[item.checked_by] : undefined}
                     onStatus={(s) => setStatus(item, s)}
@@ -222,6 +289,7 @@ export default function ShoppingListPage() {
 function ItemRow({
   item,
   meal,
+  product,
   addedBy,
   checkedBy,
   onStatus,
@@ -229,6 +297,7 @@ function ItemRow({
 }: {
   item: ShoppingItem;
   meal?: MealInfo;
+  product?: Product;
   addedBy?: Member;
   checkedBy?: Member;
   onStatus: (s: ItemStatus) => void;
@@ -248,12 +317,18 @@ function ItemRow({
       >
         {isDone && "✓"}
       </button>
+      {product && (
+        <span className={isDone ? "opacity-40" : ""}>
+          <ProductThumb product={product} size={36} />
+        </span>
+      )}
       <div className="min-w-0 flex-1" onClick={() => onStatus(isDone ? "needed" : "bought")}>
         <div className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}>
           {item.quantity && <span className="text-stone-500">{item.quantity} </span>}
           {item.name}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
+          {product && productSubtitle(product) && <span>{productSubtitle(product)}</span>}
           {meal && <span>🍽 {meal.title}</span>}
           {isDone && checkedBy && <span>{item.status === "have" ? "Har allerede" : "Handlet"} · {checkedBy.display_name}</span>}
           {!isDone && addedBy && (

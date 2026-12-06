@@ -48,6 +48,12 @@ export function formatSize(p: Pick<Product, "amount" | "unit">) {
   return `${String(p.amount).replace(".", ",")} ${p.unit}`;
 }
 
+/** Navnet som vises i lister: merke + navn, uten å gjenta merket. */
+export function productLabel(p: Pick<Product, "name" | "brand">) {
+  if (!p.brand || p.name.toLowerCase().includes(p.brand.toLowerCase())) return p.name;
+  return `${p.brand} ${p.name}`;
+}
+
 export function productSubtitle(p: Pick<Product, "brand" | "vendor" | "amount" | "unit">) {
   return [p.brand || p.vendor, formatSize(p)].filter(Boolean).join(" · ");
 }

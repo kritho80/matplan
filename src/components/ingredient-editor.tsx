@@ -1,18 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { parseItemLine } from "@/lib/items";
 import type { IngredientDraft } from "@/lib/dishes";
-import { productSubtitle, saveExternalProduct, searchExternalProducts, searchProducts, type ExternalProduct } from "@/lib/products";
+import { productLabel, productSubtitle } from "@/lib/products";
 import type { Product } from "@/lib/types";
 import { ProductForm } from "@/components/product-form";
 import { ProductThumb } from "@/components/product-thumb";
-
-/** Navnet som vises i handlelisten: merke + navn, uten å gjenta merket. */
-export function productLabel(p: Pick<Product, "name" | "brand">) {
-  if (!p.brand || p.name.toLowerCase().includes(p.brand.toLowerCase())) return p.name;
-  return `${p.brand} ${p.name}`;
-}
+import { ProductPicker } from "@/components/product-picker";
 
 /**
  * Ingredienslinjer for en rett. Hver linje kan knyttes til et produkt i det felles produktregisteret.
@@ -160,143 +155,6 @@ export function IngredientEditor({
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Søkefelt med forslag fra produktregisteret og Kassalapp. */
-function ProductPicker({
-  onPick,
-  onFreeText,
-  onNewProduct,
-  onClose,
-}: {
-  onPick: (p: Product) => void;
-  onFreeText: (text: string) => void;
-  onNewProduct: (name: string) => void;
-  onClose: () => void;
-}) {
-  const [q, setQ] = useState("");
-  const [local, setLocal] = useState<Product[]>([]);
-  const [external, setExternal] = useState<ExternalProduct[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [storeNote, setStoreNote] = useState<string | null>(null);
-  const seq = useRef(0);
-
-  useEffect(() => {
-    const term = q.trim();
-    const id = ++seq.current;
-    const ctrl = new AbortController();
-    const t = setTimeout(async () => {
-      if (term.length < 2) {
-        setLocal([]);
-        setExternal([]);
-        setLoading(false);
-        return;
-      }
-      setLoading(true);
-      const [l, e] = await Promise.all([searchProducts(term), searchExternalProducts(term, ctrl.signal)]);
-      // Butikksøket (Kassalapp) har en grense på 60 kall i minuttet: vi venter til du har stoppet å skrive.
-      if (id !== seq.current) return;
-      const known = new Set(l.map((p) => p.ean).filter(Boolean));
-      setLocal(l);
-      setExternal(e.products.filter((p) => !p.ean || !known.has(p.ean)));
-      setStoreNote(e.error ?? (e.enabled ? null : "Butikksøk er ikke satt opp – søker bare i eget register."));
-      setLoading(false);
-    }, 450);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
-    };
-  }, [q]);
-
-  async function pickExternal(p: ExternalProduct) {
-    setSaving(p.ean ?? p.name);
-    setError(null);
-    const res = await saveExternalProduct(p);
-    setSaving(null);
-    if ("error" in res) setError(res.error);
-    else onPick(res);
-  }
-
-  const term = q.trim();
-  return (
-    <div className="rounded-xl border border-brand-300 bg-white">
-      <div className="flex items-center gap-2 border-b border-stone-100 px-3">
-        <span aria-hidden>🔎</span>
-        <input
-          className="min-w-0 flex-1 py-3 outline-none"
-          autoFocus
-          placeholder="Søk etter produkt eller ingrediens"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onClose();
-            if (e.key === "Enter") {
-              e.preventDefault();
-              if (local[0]) onPick(local[0]);
-              else if (term) onFreeText(term);
-            }
-          }}
-          aria-label="Søk etter produkt"
-        />
-        <button type="button" className="px-1 py-2 text-sm text-stone-500" onClick={onClose}>
-          Avbryt
-        </button>
-      </div>
-      <ul className="max-h-80 divide-y divide-stone-100 overflow-y-auto">
-        {local.map((p) => (
-          <li key={p.id}>
-            <button type="button" className="flex w-full items-center gap-3 px-3 py-2 text-left active:bg-stone-50" onClick={() => onPick(p)}>
-              <ProductThumb product={p} size={36} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{productLabel(p)}</span>
-                <span className="block truncate text-xs text-stone-500">{productSubtitle(p) || p.category || "Produkt"}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-        {external.map((p) => (
-          <li key={`x-${p.ean ?? p.external_id ?? p.name}`}>
-            <button
-              type="button"
-              className="flex w-full items-center gap-3 px-3 py-2 text-left active:bg-stone-50 disabled:opacity-50"
-              disabled={!!saving}
-              onClick={() => pickExternal(p)}
-            >
-              <ProductThumb product={{ image_url: p.image_url, name: p.name }} size={36} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{productLabel(p)}</span>
-                <span className="block truncate text-xs text-stone-500">
-                  {[productSubtitle(p), p.price ? `${p.price.toFixed(2).replace(".", ",")} kr` : null].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-              <span className="shrink-0 text-xs text-stone-400">{saving === (p.ean ?? p.name) ? "Lagrer …" : "Fra butikk"}</span>
-            </button>
-          </li>
-        ))}
-        {term.length >= 2 && loading && local.length === 0 && external.length === 0 && (
-          <li className="px-3 py-3 text-sm text-stone-500">Søker …</li>
-        )}
-        {term && (
-          <>
-            <li>
-              <button type="button" className="w-full px-3 py-3 text-left text-sm font-medium text-brand-700" onClick={() => onNewProduct(term)}>
-                + Legg til «{term}» som nytt produkt
-              </button>
-            </li>
-            <li>
-              <button type="button" className="w-full px-3 py-3 text-left text-sm text-stone-600" onClick={() => onFreeText(term)}>
-                Bruk «{term}» som tekst uten produkt
-              </button>
-            </li>
-          </>
-        )}
-      </ul>
-      {term.length >= 2 && storeNote && !loading && <p className="px-3 pb-2 text-xs text-stone-500">{storeNote}</p>}
-      {error && <p className="px-3 pb-3 text-sm text-red-600">{error}</p>}
     </div>
   );
 }

@@ -48,6 +48,7 @@ export type ShoppingItem = {
   status: ItemStatus;
   oda_product_id: number | null;
   product_id: string | null;
+  product?: Product | null;
   added_by: string | null;
   checked_by: string | null;
   checked_at: string | null;
