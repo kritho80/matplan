@@ -653,8 +653,12 @@ function summarize(
   const amounts = members.map((m) => {
     const a = parseAmount(m.quantity);
     // «1» / «2 stk» på et produkt som selges i vekt/volum = antall pakker
-    if (a && a.base === "stk" && pack && pack.base !== "stk")
+    if (a && a.base === "stk" && pack && pack.base !== "stk") {
+      // Bare tall uten enhet: små tall er antall pakker, store tall er g/ml (f.eks. «400» kjøttdeig = 400 g)
+      if (/^\s*\d+([.,]\d+)?\s*$/.test(m.quantity ?? "") && a.value >= 10)
+        return { value: a.value, base: pack.base };
       return { value: a.value * pack.value, base: pack.base };
+    }
     return a;
   });
   const bases = new Set(amounts.map((a) => a?.base));
@@ -754,7 +758,7 @@ function ItemRow({
         onClick={() => onStatus(isDone ? "needed" : "bought")}
       >
         <div
-          className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}
+          className={`break-words ${isDone ? "text-stone-400 line-through" : ""}`}
         >
           {item.name}
           {(summary?.amount || showQuantityText) && (
