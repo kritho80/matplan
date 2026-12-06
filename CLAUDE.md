@@ -1,0 +1,35 @@
+@AGENTS.md
+
+# Matplan – notater for Claude Code
+
+Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommunikasjon er på **norsk bokmål**.
+
+## Stack
+- Next.js 16 (App Router, `cacheComponents` på) + React 19 + Tailwind v4. Les `node_modules/next/dist/docs/` før du bruker API-er du er usikker på – Next 16 skiller seg fra eldre versjoner (f.eks. `proxy.ts` i stedet for `middleware.ts`, async `cookies()`/`params`, klient-hooks som `useSearchParams`/`useParams` må ligge inne i `<Suspense>`).
+- Supabase: Auth (e-post OTP/magic link), Postgres med RLS, Realtime. Klient: `src/lib/supabase/client.ts` (`getSupabase()`), server: `src/lib/supabase/server.ts`.
+- Deploy på Vercel.
+
+## Arkitektur
+- Sidene under `src/app/(app)/` er klientkomponenter som henter data direkte fra Supabase; tilgang styres av RLS, ikke av API-ruter.
+- `FamilyProvider` (`src/components/family-provider.tsx`) laster innlogget bruker, aktiv familie og medlemmer. Bruk `useFamily()`.
+- Sanntid: `postgres_changes` filtrert på `family_id`. Nye tabeller som skal oppdateres live må legges i `supabase_realtime`-publikasjonen.
+- Datoer er lokale `YYYY-MM-DD`-strenger (`src/lib/dates.ts`), uker starter mandag, ISO-ukenummer.
+
+## Database
+- Skjemaendringer gjøres **alltid** som ny fil i `supabase/migrations/` (`npx supabase migration new <navn>`), aldri ved å endre en migrasjon som er kjørt.
+- Hver tabell med familiedata har `family_id` og RLS via `is_family_member()` / `is_family_admin()` / `is_family_adult()`.
+- Roller: `admin`, `adult`, `child`. Profiler uten innlogging har `user_id = null`.
+- Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
+
+## Mobil først
+- Design for 375 px bredde først. Store trykkflater (min. 44 px), bunnmeny, bunnark (`Sheet`) i stedet for modaler.
+- Respekter safe-area (`pt-safe`, `pb-safe`).
+
+## Veikart
+1. v1 (nå): familie, invitasjon, meny med manuell middag, felles handleliste.
+2. AI-agent som foreslår ukesplan ut fra allergier/preferanser og antall dager.
+3. Frokost/lunsj (`meal_type`), handlekurv per uke.
+4. Oda-integrasjon (`oda_product_id`, send liste til handlekurv).
+
+## Før du er ferdig
+`npm run lint && npm run build` skal gå uten feil.

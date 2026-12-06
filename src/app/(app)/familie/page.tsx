@@ -1,0 +1,203 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { getSupabase } from "@/lib/supabase/client";
+import { useFamily } from "@/components/family-provider";
+import { PageHeader } from "@/components/page-header";
+import { MemberSheet } from "@/components/member-sheet";
+import { ROLE_LABEL, type Member } from "@/lib/types";
+
+type Invite = { id: string; token: string; role: string; expires_at: string };
+
+export default function FamilyPage() {
+  return (
+    <Suspense>
+      <FamilyPageInner />
+    </Suspense>
+  );
+}
+
+function FamilyPageInner() {
+  const { family, members, me, isAdmin, isAdult, email, reload } = useFamily();
+  const router = useRouter();
+  const isNew = useSearchParams().get("ny") === "1";
+  const [editing, setEditing] = useState<Member | "new" | null>(null);
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [familyName, setFamilyName] = useState(family.name);
+  const [servings, setServings] = useState(family.default_servings);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const loadInvites = useCallback(async () => {
+    if (!isAdmin) return;
+    const { data } = await getSupabase()
+      .from("family_invites")
+      .select("id,token,role,expires_at")
+      .eq("family_id", family.id)
+      .eq("revoked", false)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false });
+    setInvites((data as Invite[]) ?? []);
+  }, [family.id, isAdmin]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadInvites();
+  }, [loadInvites]);
+
+  async function saveFamily() {
+    if (familyName.trim() === family.name && servings === family.default_servings) return;
+    await getSupabase().from("families").update({ name: familyName.trim(), default_servings: servings }).eq("id", family.id);
+    reload();
+  }
+
+  async function createInvite() {
+    const { data } = await getSupabase().from("family_invites").insert({ family_id: family.id, created_by: me.user_id }).select("id,token,role,expires_at").single();
+    if (data) {
+      setInvites((prev) => [data as Invite, ...prev]);
+      share(data as Invite);
+    }
+  }
+
+  async function share(inv: Invite) {
+    const url = `${location.origin}/bli-med/${inv.token}`;
+    const text = `Bli med i ${family.name} på Matplan`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Matplan", text, url });
+        return;
+      } catch {
+        /* avbrutt, fall tilbake til kopiering */
+      }
+    }
+    await navigator.clipboard.writeText(url);
+    setCopied(inv.id);
+    setTimeout(() => setCopied(null), 2000);
+  }
+
+  async function revoke(inv: Invite) {
+    await getSupabase().from("family_invites").update({ revoked: true }).eq("id", inv.id);
+    setInvites((prev) => prev.filter((i) => i.id !== inv.id));
+  }
+
+  async function logout() {
+    await getSupabase().auth.signOut();
+    localStorage.removeItem("matplan.familyId");
+    router.replace("/logg-inn");
+  }
+
+  return (
+    <>
+      <PageHeader title="Familie" subtitle={family.name} />
+      <div className="space-y-6 px-4 pt-4">
+        {isNew && (
+          <div className="rounded-2xl bg-brand-50 p-4 text-sm text-brand-700">
+            <strong>Familien er opprettet!</strong> Legg til allergier og preferanser, og inviter resten av familien med en lenke.
+          </div>
+        )}
+
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="font-semibold">Medlemmer</h2>
+            {isAdult && (
+              <button className="btn-ghost text-brand-700" onClick={() => setEditing("new")}>
+                + Legg til profil
+              </button>
+            )}
+          </div>
+          <ul className="card divide-y divide-stone-100">
+            {members.map((m) => (
+              <li key={m.id}>
+                <button className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-stone-50" onClick={() => setEditing(m)}>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-semibold text-white" style={{ background: m.color }}>
+                    {m.avatar || m.display_name.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">
+                      {m.display_name} {m.id === me.id && <span className="text-sm font-normal text-stone-400">(deg)</span>}
+                    </span>
+                    <span className="block truncate text-sm text-stone-500">
+                      {ROLE_LABEL[m.role]}
+                      {!m.user_id && " · uten innlogging"}
+                      {m.allergies.length > 0 && <span className="text-red-600"> · Allergi: {m.allergies.join(", ")}</span>}
+                    </span>
+                  </span>
+                  <span className="text-stone-300">›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {isAdmin && (
+          <section>
+            <h2 className="mb-1 font-semibold">Inviter</h2>
+            <p className="mb-3 text-sm text-stone-500">
+              Send en lenke til de som skal ha tilgang. De logger inn med e-post og blir med i familien. Lenken varer i 14 dager.
+            </p>
+            <button className="btn-primary w-full" onClick={createInvite}>
+              Del invitasjonslenke
+            </button>
+            {invites.length > 0 && (
+              <ul className="card mt-3 divide-y divide-stone-100 text-sm">
+                {invites.map((inv) => (
+                  <li key={inv.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                    <span className="text-stone-500">Gyldig til {new Date(inv.expires_at).toLocaleDateString("nb-NO")}</span>
+                    <span className="flex gap-1">
+                      <button className="btn-ghost py-1 text-brand-700" onClick={() => share(inv)}>
+                        {copied === inv.id ? "Kopiert!" : "Del"}
+                      </button>
+                      <button className="btn-ghost py-1 text-red-600" onClick={() => revoke(inv)}>
+                        Trekk tilbake
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        <section>
+          <h2 className="mb-2 font-semibold">Innstillinger</h2>
+          <div className="card space-y-4 p-4">
+            <div>
+              <label className="label" htmlFor="fname">
+                Navn på familien
+              </label>
+              <input id="fname" className="input" disabled={!isAdmin} value={familyName} onChange={(e) => setFamilyName(e.target.value)} onBlur={saveFamily} />
+            </div>
+            <div>
+              <label className="label" htmlFor="servings">
+                Vanlig antall porsjoner
+              </label>
+              <input
+                id="servings"
+                type="number"
+                min={1}
+                max={20}
+                className="input"
+                disabled={!isAdmin}
+                value={servings}
+                onChange={(e) => setServings(Number(e.target.value))}
+                onBlur={saveFamily}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="pb-6">
+          <h2 className="mb-2 font-semibold">Konto</h2>
+          <div className="card flex items-center justify-between p-4 text-sm">
+            <span className="truncate text-stone-500">{email}</span>
+            <button className="btn-ghost text-red-600" onClick={logout}>
+              Logg ut
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <MemberSheet member={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
+    </>
+  );
+}

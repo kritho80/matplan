@@ -1,0 +1,289 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { getSupabase } from "@/lib/supabase/client";
+import { useFamily } from "@/components/family-provider";
+import { PageHeader } from "@/components/page-header";
+import { parseItemLine } from "@/lib/items";
+import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
+import type { ItemStatus, MealEntry, Member, ShoppingItem } from "@/lib/types";
+
+type Grouping = "all" | "meal";
+type MealInfo = Pick<MealEntry, "id" | "title" | "date">;
+
+export default function ShoppingListPage() {
+  const { family, me, members } = useFamily();
+  const [items, setItems] = useState<ShoppingItem[]>([]);
+  const [meals, setMeals] = useState<Record<string, MealInfo>>({});
+  const [grouping, setGrouping] = useState<Grouping>("all");
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [showDone, setShowDone] = useState(true);
+
+  const membersById = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members]);
+
+  const loadMeals = useCallback(async (ids: string[]) => {
+    if (!ids.length) return;
+    const { data } = await getSupabase().from("meal_entries").select("id,title,date").in("id", ids);
+    setMeals((prev) => ({ ...prev, ...Object.fromEntries(((data as MealInfo[]) ?? []).map((m) => [m.id, m])) }));
+  }, []);
+
+  const load = useCallback(async () => {
+    const { data } = await getSupabase().from("shopping_items").select("*").eq("family_id", family.id).order("created_at");
+    const list = (data as ShoppingItem[]) ?? [];
+    setItems(list);
+    setLoading(false);
+    await loadMeals([...new Set(list.map((i) => i.meal_entry_id).filter((x): x is string => !!x))]);
+  }, [family.id, loadMeals]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  // Sanntid: andre familiemedlemmers endringer dukker opp med en gang
+  useEffect(() => {
+    const supabase = getSupabase();
+    const channel = supabase
+      .channel(`items:${family.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "shopping_items", filter: `family_id=eq.${family.id}` },
+        (payload: { eventType: string; new: ShoppingItem; old: { id: string } }) => {
+          if (payload.eventType === "DELETE") {
+            setItems((prev) => prev.filter((i) => i.id !== payload.old.id));
+          } else {
+            const row = payload.new;
+            setItems((prev) => {
+              const idx = prev.findIndex((i) => i.id === row.id);
+              if (idx === -1) return [...prev, row];
+              const copy = prev.slice();
+              copy[idx] = row;
+              return copy;
+            });
+            if (row.meal_entry_id) loadMeals([row.meal_entry_id]);
+          }
+        },
+      )
+      .subscribe((status: string) => {
+        // Hent alt på nytt hvis forbindelsen kom tilbake etter brudd
+        if (status === "SUBSCRIBED") load();
+      });
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      supabase.removeChannel(channel);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [family.id, load, loadMeals]);
+
+  async function addItem(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = text.split("\n").map(parseItemLine).filter((x): x is NonNullable<typeof x> => !!x);
+    if (!parsed.length) return;
+    setText("");
+    const { data } = await getSupabase()
+      .from("shopping_items")
+      .insert(parsed.map((p) => ({ ...p, family_id: family.id, added_by: me.id })))
+      .select("*");
+    if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
+  }
+
+  async function setStatus(item: ShoppingItem, status: ItemStatus) {
+    const patch = {
+      status,
+      checked_by: status === "needed" ? null : me.id,
+      checked_at: status === "needed" ? null : new Date().toISOString(),
+    };
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
+    const { error } = await getSupabase().from("shopping_items").update(patch).eq("id", item.id);
+    if (error) load();
+  }
+
+  async function removeItem(item: ShoppingItem) {
+    setItems((prev) => prev.filter((i) => i.id !== item.id));
+    await getSupabase().from("shopping_items").delete().eq("id", item.id);
+  }
+
+  async function clearDone() {
+    const ids = items.filter((i) => i.status !== "needed").map((i) => i.id);
+    if (!ids.length || !confirm(`Fjerne ${ids.length} avkryssede varer fra listen?`)) return;
+    setItems((prev) => prev.filter((i) => i.status === "needed"));
+    await getSupabase().from("shopping_items").delete().in("id", ids);
+  }
+
+  const needed = items.filter((i) => i.status === "needed");
+  const done = items.filter((i) => i.status !== "needed");
+
+  const groups = useMemo(() => {
+    if (grouping === "all") return [{ key: "all", title: null as string | null, items: needed }];
+    const byMeal = new Map<string, ShoppingItem[]>();
+    for (const i of needed) {
+      const k = i.meal_entry_id ?? "none";
+      byMeal.set(k, [...(byMeal.get(k) ?? []), i]);
+    }
+    return [...byMeal.entries()]
+      .sort(([a], [b]) => {
+        if (a === "none") return 1;
+        if (b === "none") return -1;
+        return (meals[a]?.date ?? "").localeCompare(meals[b]?.date ?? "");
+      })
+      .map(([k, list]) => ({ key: k, title: k === "none" ? "Andre varer" : mealLabel(meals[k]), items: list }));
+  }, [grouping, needed, meals]);
+
+  return (
+    <>
+      <PageHeader
+        title="Handleliste"
+        subtitle={loading ? "Laster …" : needed.length ? `${needed.length} varer igjen` : "Alt er handlet 🎉"}
+      />
+
+      <form onSubmit={addItem} className="flex gap-2 px-4 pt-3">
+        <input
+          className="input"
+          placeholder="Legg til vare, f.eks. 2 l melk"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          enterKeyHint="done"
+        />
+        <button className="btn-primary px-5" disabled={!text.trim()} aria-label="Legg til">
+          +
+        </button>
+      </form>
+
+      <div className="mx-4 mt-3 grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
+        {(["all", "meal"] as const).map((g) => (
+          <button
+            key={g}
+            className={`rounded-lg py-2 ${grouping === g ? "bg-white shadow-sm" : "text-stone-600"}`}
+            onClick={() => setGrouping(g)}
+          >
+            {g === "all" ? "Alle varer" : "Per middag"}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-4 px-4 pt-4">
+        {groups.map((g) => (
+          <section key={g.key}>
+            {g.title && <h2 className="mb-1 px-1 text-sm font-semibold text-stone-500">{g.title}</h2>}
+            {g.items.length > 0 ? (
+              <ul className="card divide-y divide-stone-100">
+                {g.items.map((item) => (
+                  <ItemRow
+                    key={item.id}
+                    item={item}
+                    meal={grouping === "all" && item.meal_entry_id ? meals[item.meal_entry_id] : undefined}
+                    addedBy={item.added_by ? membersById[item.added_by] : undefined}
+                    checkedBy={item.checked_by ? membersById[item.checked_by] : undefined}
+                    onStatus={(s) => setStatus(item, s)}
+                    onRemove={() => removeItem(item)}
+                  />
+                ))}
+              </ul>
+            ) : (
+              !loading && <p className="py-6 text-center text-stone-400">Ingen varer på listen.</p>
+            )}
+          </section>
+        ))}
+
+        {done.length > 0 && (
+          <section>
+            <div className="mb-1 flex items-center justify-between px-1">
+              <button className="text-sm font-semibold text-stone-500" onClick={() => setShowDone(!showDone)}>
+                {showDone ? "▾" : "▸"} Har / handlet ({done.length})
+              </button>
+              <button className="btn-ghost py-1 text-red-600" onClick={clearDone}>
+                Tøm
+              </button>
+            </div>
+            {showDone && (
+              <ul className="card divide-y divide-stone-100">
+                {done.map((item) => (
+                  <ItemRow
+                    key={item.id}
+                    item={item}
+                    meal={item.meal_entry_id ? meals[item.meal_entry_id] : undefined}
+                    addedBy={item.added_by ? membersById[item.added_by] : undefined}
+                    checkedBy={item.checked_by ? membersById[item.checked_by] : undefined}
+                    onStatus={(s) => setStatus(item, s)}
+                    onRemove={() => removeItem(item)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ItemRow({
+  item,
+  meal,
+  addedBy,
+  checkedBy,
+  onStatus,
+  onRemove,
+}: {
+  item: ShoppingItem;
+  meal?: MealInfo;
+  addedBy?: Member;
+  checkedBy?: Member;
+  onStatus: (s: ItemStatus) => void;
+  onRemove: () => void;
+}) {
+  const isDone = item.status !== "needed";
+  return (
+    <li className="flex items-center gap-3 px-3 py-2.5">
+      <button
+        role="checkbox"
+        aria-checked={isDone}
+        aria-label={isDone ? `Angre ${item.name}` : `Handlet ${item.name}`}
+        onClick={() => onStatus(isDone ? "needed" : "bought")}
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-white ${
+          isDone ? (item.status === "have" ? "border-sky-500 bg-sky-500" : "border-brand-600 bg-brand-600") : "border-stone-300"
+        }`}
+      >
+        {isDone && "✓"}
+      </button>
+      <div className="min-w-0 flex-1" onClick={() => onStatus(isDone ? "needed" : "bought")}>
+        <div className={`truncate ${isDone ? "text-stone-400 line-through" : ""}`}>
+          {item.quantity && <span className="text-stone-500">{item.quantity} </span>}
+          {item.name}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
+          {meal && <span>🍽 {meal.title}</span>}
+          {isDone && checkedBy && <span>{item.status === "have" ? "Har allerede" : "Handlet"} · {checkedBy.display_name}</span>}
+          {!isDone && addedBy && (
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: addedBy.color }} />
+              {addedBy.display_name}
+            </span>
+          )}
+        </div>
+      </div>
+      {isDone ? (
+        <button className="btn-ghost py-1 text-stone-400" onClick={onRemove} aria-label={`Fjern ${item.name}`}>
+          ✕
+        </button>
+      ) : (
+        <button className="rounded-full border border-sky-200 px-3 py-1 text-xs font-medium text-sky-700 active:bg-sky-50" onClick={() => onStatus("have")}>
+          Har
+        </button>
+      )}
+    </li>
+  );
+}
+
+function mealLabel(m?: MealInfo) {
+  if (!m) return "Middag";
+  const d = fromISO(m.date);
+  return `${WEEKDAYS[(d.getDay() + 6) % 7]} ${shortDate(d)} · ${m.title}`;
+}
+
+function mergeRows(prev: ShoppingItem[], rows: ShoppingItem[]) {
+  const ids = new Set(prev.map((i) => i.id));
+  return [...prev, ...rows.filter((r) => !ids.has(r.id))];
+}

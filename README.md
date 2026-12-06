@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Matplan
 
-## Getting Started
+Familiens middagsplan og felles handleliste. Laget av Devsmia.
 
-First, run the development server:
+Mobil først (PWA – legg den på hjemskjermen). Next.js + Tailwind på Vercel, Supabase for innlogging, database og sanntid.
+
+## Funksjoner i v1
+
+- **Logg inn** med e-post: lenke eller sekssifret kode, ingen passord.
+- **Familie:** den som oppretter familien blir administrator og deler en invitasjonslenke. Medlemmer har allergier, liker, liker ikke, kosthold og notater. Barn kan legges inn som profiler uten egen innlogging og senere «ta over» profilen via en invitasjon.
+- **Meny:** uke for uke (mandag–søndag), én middag per dag lagt inn manuelt, med oppskriftslenke, porsjoner, notat og ingredienser som går rett i handlelisten.
+- **Handleliste:** felles for hele familien, oppdateres i sanntid. Vis alle varer eller gruppert per middag. Kryss av som *handlet* eller *har allerede*.
+
+Datamodellen er klar for senere versjoner: `meal_entries.meal_type` (frokost/lunsj/middag/kveldsmat), `meal_entries.source` (manuell/AI), `shopping_items.oda_product_id` og `families.settings`.
+
+## Kom i gang lokalt (Mac)
+
+Krav: Node 20+ og npm. For lokal database også Docker Desktop (eller OrbStack).
+
+```bash
+git clone git@github.com:kritho80/matplan.git
+cd matplan
+npm install
+cp .env.example .env.local
+```
+
+### Alternativ A: Lokal Supabase (anbefalt for utvikling)
+
+```bash
+npx supabase start          # starter Postgres, Auth, Realtime og Mailpit i Docker
+npx supabase status         # vis URL og publishable/anon-nøkkel
+```
+
+Lim inn `API URL` og `Publishable key` (eller `anon key`) i `.env.local`. Migrasjonene i `supabase/migrations` kjøres automatisk. E-poster med innloggingslenke/kode havner i Mailpit: http://127.0.0.1:54324.
+
+Nullstill databasen: `npx supabase db reset`.
+
+### Alternativ B: Supabase i skyen
+
+1. Lag et prosjekt på supabase.com og legg URL og publishable key i `.env.local`.
+2. Kjør migrasjonene:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <prosjekt-ref>
+   npx supabase db push
+   ```
+3. I dashboardet under **Authentication → URL Configuration**: sett *Site URL* til produksjons-URL-en og legg til `http://localhost:3000/**` og `https://<vercel-domene>/**` under *Redirect URLs*.
+4. Under **Authentication → Emails → Templates**: lim inn `supabase/templates/magic_link.html` i både *Magic link* og *Confirm signup*, så e-posten inneholder koden (`{{ .Token }}`). Koden trengs når appen kjører fra hjemskjermen på iPhone, fordi lenken åpnes i Safari.
+
+### Start appen
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Åpne http://localhost:3000. For å teste på mobil på samme nett: `npm run dev -- -H 0.0.0.0` og åpne `http://<mac-ens-ip>:3000` (legg da også den adressen til i redirect-URL-ene).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Kommandoer
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Kommando | Hva |
+| --- | --- |
+| `npm run dev` | Utviklingsserver |
+| `npm run build` | Produksjonsbygg (sjekker også typer) |
+| `npm run lint` | ESLint |
+| `npx supabase migration new <navn>` | Ny databasemigrasjon |
+| `npx supabase db push` | Kjør migrasjoner mot skyprosjektet |
 
-## Learn More
+## Struktur
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+  app/
+    (app)/meny          Ukesmeny
+    (app)/handleliste   Felles handleliste
+    (app)/familie       Medlemmer, invitasjoner, innstillinger
+    logg-inn            E-post + kode
+    ny-familie          Opprett familie (første gang)
+    bli-med/[token]     Godta invitasjon
+    auth/callback       Tar imot innloggingslenken
+  components/           Delte komponenter (FamilyProvider, Sheet, TagInput …)
+  lib/                  Supabase-klienter, typer, datohjelpere
+  proxy.ts              Sender ikke-innloggede til /logg-inn
+supabase/
+  migrations/           Databaseskjema, RLS og RPC-er
+  templates/            E-postmaler
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deploy
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Vercel: importer repoet, legg inn `NEXT_PUBLIC_SUPABASE_URL` og `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` som miljøvariabler. Hver push til `main` deployes.
