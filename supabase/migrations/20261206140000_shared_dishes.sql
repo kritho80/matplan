@@ -37,37 +37,25 @@ revoke execute on function public.set_shared_at() from public, anon, authenticat
 create trigger dishes_shared_at before insert or update of visibility on public.dishes
   for each row execute function public.set_shared_at();
 
--- Erstatter «for all»-policyene med egne per operasjon
-drop policy "dishes: medlemmer" on public.dishes;
-drop policy "dish_ingredients: medlemmer" on public.dish_ingredients;
-
-create policy "dishes: les egne og delte" on public.dishes
-  for select to authenticated using (visibility = 'global' or public.is_family_member(family_id));
-create policy "dishes: familien legger til" on public.dishes
-  for insert to authenticated with check (public.is_family_member(family_id));
-create policy "dishes: familien eller app-admin endrer" on public.dishes
+-- Eksisterende «medlemmer»-policyer gir familien full tilgang til egne retter.
+-- Disse (permissive) policyene kommer i tillegg:
+create policy "dishes: alle leser delte" on public.dishes
+  for select to authenticated using (visibility = 'global');
+create policy "dishes: app-admin endrer delte" on public.dishes
   for update to authenticated
-  using (public.is_family_member(family_id) or (visibility = 'global' and public.is_app_admin()))
-  with check (public.is_family_member(family_id) or public.is_app_admin());
-create policy "dishes: familien eller app-admin sletter" on public.dishes
-  for delete to authenticated
-  using (public.is_family_member(family_id) or (visibility = 'global' and public.is_app_admin()));
+  using (visibility = 'global' and public.is_app_admin())
+  with check (public.is_app_admin());
+create policy "dishes: app-admin sletter delte" on public.dishes
+  for delete to authenticated using (visibility = 'global' and public.is_app_admin());
 
-create policy "ingredients: les egne og delte" on public.dish_ingredients
+create policy "ingredients: alle leser delte" on public.dish_ingredients
   for select to authenticated using (
-    public.is_family_member(family_id)
-    or exists (select 1 from public.dishes d where d.id = dish_id and d.visibility = 'global')
+    exists (select 1 from public.dishes d where d.id = dish_id and d.visibility = 'global')
   );
-create policy "ingredients: familien eller app-admin skriver" on public.dish_ingredients
+create policy "ingredients: app-admin skriver delte" on public.dish_ingredients
   for all to authenticated
-  using (
-    public.is_family_member(family_id)
-    or (public.is_app_admin() and exists (select 1 from public.dishes d where d.id = dish_id and d.visibility = 'global'))
-  )
+  using (public.is_app_admin() and exists (select 1 from public.dishes d where d.id = dish_id and d.visibility = 'global'))
   with check (
-    exists (
-      select 1 from public.dishes d
-      where d.id = dish_id and d.family_id = dish_ingredients.family_id
-        and (public.is_family_member(d.family_id) or (d.visibility = 'global' and public.is_app_admin()))
-    )
+    public.is_app_admin()
+    and exists (select 1 from public.dishes d where d.id = dish_id and d.visibility = 'global' and d.family_id = dish_ingredients.family_id)
   );
