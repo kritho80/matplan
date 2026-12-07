@@ -7,6 +7,9 @@ import { Sheet } from "@/components/sheet";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { ProductThumb } from "@/components/product-thumb";
 import { DishImageInput } from "@/components/dish-image-input";
+import { RecipeImportButton } from "@/components/recipe-import-button";
+import { recipeDrafts } from "@/lib/recipes";
+import { importDishImage } from "@/lib/images";
 import { copyDishToFamily, toDraft, type IngredientDraft } from "@/lib/dishes";
 import { DISH_CATEGORIES, guessDishCategory, isDishCategory, type DishCategoryId } from "@/lib/dish-categories";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
@@ -247,6 +250,20 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
             Lenke
           </label>
           <input id="durl" className="input" type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <RecipeImportButton
+            url={url}
+            onImported={async (r) => {
+              setKind("recipe");
+              setName(r.name);
+              setUrl(r.url);
+              if (r.servings) setServings(r.servings);
+              setIngredients(recipeDrafts(r));
+              if (!imageUrl && r.image) {
+                const img = await importDishImage(family.id, r.image);
+                if ("url" in img) setImageUrl(img.url);
+              }
+            }}
+          />
         </div>
         <div>
           <label className="label" htmlFor="dservings">

@@ -9,6 +9,9 @@ import {
   guessDishCategory,
   isDishCategory,
 } from "@/lib/dish-categories";
+import { RecipeImportButton } from "@/components/recipe-import-button";
+import { recipeDrafts } from "@/lib/recipes";
+import { importDishImage } from "@/lib/images";
 import { fetchAiSuggestions, loadAiKeyHint, type AiSuggestion } from "@/lib/ai";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
@@ -172,6 +175,8 @@ function MealForm({
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiCategory, setAiCategory] = useState<string | null>(null);
+  // Bilde hentet fra en oppskriftslenke (lagres på retten hvis den legges i Retter)
+  const [importedImage, setImportedImage] = useState<string | null>(null);
   useEffect(() => {
     loadAiKeyHint(family.id).then(setAiHint);
   }, [family.id]);
@@ -316,6 +321,7 @@ function MealForm({
           kind: bankKind,
           url: recipeUrl.trim() || null,
           servings,
+          image_url: importedImage,
           category:
             (isDishCategory(aiCategory) ? aiCategory : null) ??
             guessDishCategory(
@@ -653,6 +659,29 @@ function MealForm({
             value={recipeUrl}
             onChange={(e) => setRecipeUrl(e.target.value)}
           />
+          {!selected && (
+            <RecipeImportButton
+              url={recipeUrl}
+              onImported={async (r) => {
+                setTitle(r.name);
+                setRecipeUrl(r.url);
+                if (r.servings) setServings(r.servings);
+                setAiCategory(null);
+                setLines((prev) => [
+                  ...prev.filter((l) => !l.fromAi),
+                  ...recipeDrafts(r).map((d) => ({ ...d, fromAi: true })),
+                ]);
+                if (!meal?.dish_id) {
+                  setSaveToBank(true);
+                  setBankKind("recipe");
+                }
+                if (r.image) {
+                  const img = await importDishImage(family.id, r.image);
+                  if ("url" in img) setImportedImage(img.url);
+                }
+              }}
+            />
+          )}
         </div>
         <div>
           <label className="label" htmlFor="servings">
