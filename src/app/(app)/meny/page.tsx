@@ -226,7 +226,11 @@ export default function WeeksPage() {
                         className={`min-w-0 truncate ${d.meals.length ? "text-stone-800" : "text-stone-300"}`}
                       >
                         {d.meals.length
-                          ? d.meals.map((m) => m.title).join(", ")
+                          ? d.meals
+                              .map((m) =>
+                                `${dishEmoji(m.dish?.category, m.title) ?? ""} ${m.title}`.trim(),
+                              )
+                              .join(", ")
                           : "–"}
                       </span>
                     </li>
