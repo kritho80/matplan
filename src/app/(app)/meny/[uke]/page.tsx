@@ -10,6 +10,7 @@ import { MealSheet } from "@/components/meal-sheet";
 import { Sheet } from "@/components/sheet";
 import { dishEmoji } from "@/lib/dish-categories";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
+import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
 import { computeWeek } from "@/lib/week-sync";
 import {
   WEEKDAYS,
@@ -213,6 +214,11 @@ function WeekPageInner() {
       {sync && sync.state !== "empty" && (
         <div className="card mx-4 mb-3 p-4">
           <WeekSyncPanel weekStart={from} sync={sync} onDone={reloadWeek} />
+        </div>
+      )}
+      {planned < 7 && to >= today && (
+        <div className="mx-4 mb-3">
+          <AiPlanButton prompt={weekPrompt(monday, planned)} />
         </div>
       )}
       {moveError && (

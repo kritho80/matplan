@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
+import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
 import { computeWeek, type WeekMeal } from "@/lib/week-sync";
 import { dishEmoji } from "@/lib/dish-categories";
 import {
@@ -31,7 +32,6 @@ export default function WeeksPage() {
     [thisMonday],
   );
   const [active, setActive] = useState(WEEKS_BACK);
-  const [soon, setSoon] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
   const from = toISO(weeks[0]);
@@ -212,21 +212,9 @@ export default function WeeksPage() {
                 </div>
               )}
               {!past && planned < 7 && (
-                <>
-                  <button
-                    type="button"
-                    className="btn-primary mt-3 flex w-full items-center justify-center gap-2"
-                    onClick={() => setSoon(soon === iso ? null : iso)}
-                  >
-                    ✨ Lag ukesforslag
-                  </button>
-                  {soon === iso && (
-                    <p className="mt-2 rounded-xl bg-brand-50 px-3 py-2 text-center text-sm text-brand-800">
-                      Kommer snart! Da lager Matplan et forslag til uken ut fra
-                      allergier, preferanser og rettene deres.
-                    </p>
-                  )}
-                </>
+                <div className="mt-3">
+                  <AiPlanButton prompt={weekPrompt(monday, planned)} />
+                </div>
               )}
             </section>
           );

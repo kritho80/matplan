@@ -1,5 +1,6 @@
 "use client";
 
+import { AiPlanPanel, dayPrompt } from "@/components/ai-plan";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase/client";
@@ -166,6 +167,7 @@ function MealForm({
   // Bilde hentet fra en oppskriftslenke (lagres på retten hvis den legges i Retter)
   const [importedImage, setImportedImage] = useState<string | null>(null);
   const [importedMinutes, setImportedMinutes] = useState<number | null>(null);
+  const [askAi, setAskAi] = useState(false);
 
   // ✨ Forslag fra rettebanken
   const [ideas, setIdeas] = useState<Suggestion[] | null>(null);
@@ -480,6 +482,14 @@ function MealForm({
             >
               ↻ Nye forslag
             </button>
+            <button
+              type="button"
+              className="btn-ghost w-full text-sm text-brand-700"
+              onClick={() => setAskAi((v) => !v)}
+            >
+              🤖 Spør AI-en din i stedet
+            </button>
+            {askAi && <AiPlanPanel prompt={dayPrompt(date)} />}
           </div>
         )}
         {showSuggestions && suggestions.length > 0 && (
