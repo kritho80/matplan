@@ -512,7 +512,7 @@ function MealForm({
             >
               🤖 Spør AI-en din i stedet
             </button>
-            {askAi && <AiPlanPanel prompt={dayPrompt(date, planningNotes(family))} />}
+            {askAi && <AiPlanPanel prompt={dayPrompt(date)} />}
           </div>
         )}
         {showSuggestions && suggestions.length > 0 && (
