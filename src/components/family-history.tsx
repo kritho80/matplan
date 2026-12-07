@@ -15,7 +15,15 @@ type PastMeal = {
   title: string;
   dish_id: string | null;
   recipe_url: string | null;
-  dish: { name: string; image_url: string | null; category: string | null; url: string | null; link_only: boolean } | null;
+  dish: {
+    name: string;
+    image_url: string | null;
+    category: string | null;
+    url: string | null;
+    link_only: boolean;
+    family_id: string;
+    copied_from: string | null;
+  } | null;
 };
 
 export type HistoryRow = {
@@ -26,6 +34,8 @@ export type HistoryRow = {
   image: string | null;
   category: string | null;
   linkOnly: boolean;
+  /** Kilde: nettstedet (f.eks. matprat.no), «Egne oppskrifter», «Felles oppskrifter» eller «Annet» */
+  source: string;
   count: number;
   last: string | null;
   avg: number | null;
@@ -38,7 +48,15 @@ function useHistory() {
   const { ratings } = useRatings();
   const [meals, setMeals] = useState<PastMeal[] | null>(null);
   const [dishes, setDishes] = useState<
-    { id: string; name: string; url: string | null; image_url: string | null; category: string | null; link_only: boolean }[]
+    {
+      id: string;
+      name: string;
+      url: string | null;
+      image_url: string | null;
+      category: string | null;
+      link_only: boolean;
+      copied_from: string | null;
+    }[]
   >([]);
 
   useEffect(() => {
@@ -47,7 +65,7 @@ function useHistory() {
     Promise.all([
       supabase
         .from("meal_entries")
-        .select("date,title,dish_id,recipe_url,dish:dishes(name,image_url,category,url,link_only)")
+        .select("date,title,dish_id,recipe_url,dish:dishes(name,image_url,category,url,link_only,family_id,copied_from)")
         .eq("family_id", family.id)
         .eq("meal_type", "dinner")
         .lte("date", today)
@@ -55,7 +73,7 @@ function useHistory() {
         .limit(2000),
       supabase
         .from("dishes")
-        .select("id,name,url,image_url,category,link_only")
+        .select("id,name,url,image_url,category,link_only,copied_from")
         .eq("family_id", family.id),
     ]).then(([m, d]) => {
       setMeals((m.data as unknown as PastMeal[]) ?? []);
@@ -81,6 +99,12 @@ function useHistory() {
         image: m.dish?.image_url ?? null,
         category: m.dish?.category ?? null,
         linkOnly: m.dish?.link_only ?? false,
+        source: sourceOf({
+          url: m.recipe_url ?? m.dish?.url ?? null,
+          hasDish: !!m.dish_id,
+          linkOnly: m.dish?.link_only ?? false,
+          shared: !!m.dish && (m.dish.family_id !== family.id || !!m.dish.copied_from),
+        }),
         count: 1,
         last: m.date,
         avg: null,
@@ -99,6 +123,7 @@ function useHistory() {
         image: d.image_url,
         category: d.category,
         linkOnly: d.link_only,
+        source: sourceOf({ url: d.url, hasDish: true, linkOnly: d.link_only, shared: !!d.copied_from }),
         count: 0,
         last: null,
         avg: null,
@@ -109,10 +134,33 @@ function useHistory() {
       const s = summarize(ratings, { dishId: r.dishId, url: r.url });
       return { ...r, avg: s.avg, votes: s.count };
     });
-  }, [meals, dishes, ratings]);
+  }, [meals, dishes, ratings, family.id]);
 
   return { rows };
 }
+
+/** Hvor retten kommer fra. */
+function sourceOf({
+  url,
+  hasDish,
+  linkOnly,
+  shared,
+}: {
+  url: string | null;
+  hasDish: boolean;
+  linkOnly: boolean;
+  shared: boolean;
+}): string {
+  if (hasDish && shared) return "Felles oppskrifter";
+  if (hasDish && !linkOnly) return "Egne oppskrifter";
+  return hostOf(url) ?? (hasDish ? "Egne oppskrifter" : "Annet");
+}
+
+const SOURCE_STYLE: Record<string, string> = {
+  "Egne oppskrifter": "bg-brand-50 text-brand-800",
+  "Felles oppskrifter": "bg-indigo-50 text-indigo-700",
+  Annet: "bg-stone-100 text-stone-600",
+};
 
 function lastLabel(last: string | null) {
   if (!last) return "Ikke laget ennå";
@@ -139,11 +187,17 @@ function Row({ r }: { r: HistoryRow }) {
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{r.title}</span>
+        <span
+          className={`mt-0.5 inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-medium ${
+            SOURCE_STYLE[r.source] ?? "bg-amber-50 text-amber-800"
+          }`}
+        >
+          {SOURCE_STYLE[r.source] ? r.source : `🔗 ${r.source}`}
+        </span>
         <span className="block truncate text-xs text-stone-500">
           {[
             r.count ? `${r.count} ${r.count === 1 ? "gang" : "ganger"}` : null,
             lastLabel(r.last),
-            r.linkOnly || (!r.dishId && r.url) ? hostOf(r.url) : null,
           ]
             .filter(Boolean)
             .join(" · ")}
