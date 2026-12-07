@@ -98,6 +98,8 @@ export type Dish = {
   image_url: string | null;
   /** Hovedkategori, se src/lib/dish-categories.ts */
   category: string | null;
+  /** Tidsbruk i minutter */
+  minutes: number | null;
 };
 
 export const DISH_KIND_LABEL: Record<DishKind, string> = {

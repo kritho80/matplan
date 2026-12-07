@@ -165,6 +165,7 @@ function MealForm({
 
   // Bilde hentet fra en oppskriftslenke (lagres på retten hvis den legges i Retter)
   const [importedImage, setImportedImage] = useState<string | null>(null);
+  const [importedMinutes, setImportedMinutes] = useState<number | null>(null);
 
   // ✨ Forslag fra rettebanken
   const [ideas, setIdeas] = useState<Suggestion[] | null>(null);
@@ -281,6 +282,7 @@ function MealForm({
           url: recipeUrl.trim() || null,
           servings,
           image_url: importedImage,
+          minutes: importedMinutes,
           category: guessDishCategory(
             title,
             lines.map((l) => l.name),
@@ -528,6 +530,7 @@ function MealForm({
               {selected.family_id === family.id
                 ? "rettebanken"
                 : "fellesbanken"}
+              {selected.minutes ? ` · ⏱ ${selected.minutes} min` : ""}
             </span>
             <button
               type="button"
@@ -575,6 +578,7 @@ function MealForm({
                 setTitle(r.name);
                 setRecipeUrl(r.url);
                 if (r.servings) setServings(r.servings);
+                setImportedMinutes(r.minutes);
                 setLines((prev) => [
                   ...prev.filter((l) => !l.fromImport),
                   ...recipeDrafts(r).map((d) => ({ ...d, fromImport: true })),

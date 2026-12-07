@@ -126,6 +126,7 @@ export default function DishesPage() {
                     </span>
                     <span className="block truncate text-sm text-stone-500">
                       {DISH_KIND_LABEL[d.kind]}
+                      {d.minutes && ` · ⏱ ${d.minutes} min`}
                       {ingr.length > 0 && ` · ${ingr.length} varer`}
                       {d.times_used > 0 && ` · brukt ${d.times_used} ${d.times_used === 1 ? "gang" : "ganger"}`}
                     </span>

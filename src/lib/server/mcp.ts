@@ -273,6 +273,7 @@ function summarizeDish(d: Dish) {
     last_used_on: d.last_used_on,
     url: d.url,
     servings: d.servings,
+    minutes: d.minutes,
     ingredients: (d.dish_ingredients ?? [])
       .sort((a, b) => a.position - b.position)
       .map((i) => ({ name: i.name, quantity: i.quantity, pantry: i.pantry })),

@@ -93,6 +93,7 @@ function SharedDishView({
         <span className="chip">{DISH_KIND_LABEL[dish.kind]}</span>
         <span className="chip">🌍 Fellesbanken</span>
         {dish.servings && <span className="chip">{dish.servings} porsjoner</span>}
+        {dish.minutes && <span className="chip">⏱ {dish.minutes} min</span>}
         {dish.times_used > 0 && <span className="chip">Brukt {dish.times_used} ganger</span>}
       </div>
       {dish.url && (
@@ -140,6 +141,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
   const [notes, setNotes] = useState(dish?.notes ?? "");
   const [visibility, setVisibility] = useState<DishVisibility>(dish?.visibility ?? "private");
   const [imageUrl, setImageUrl] = useState<string | null>(dish?.image_url ?? null);
+  const [minutes, setMinutes] = useState<string>(dish?.minutes ? String(dish.minutes) : "");
   // Valgt kategori. Er ingenting valgt, foreslås en ut fra navnet.
   const [category, setCategory] = useState<DishCategoryId | null>(isDishCategory(dish?.category) ? dish.category : null);
   const ownerFamilyId = dish?.family_id ?? family.id;
@@ -167,6 +169,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       visibility,
       image_url: imageUrl,
       category: category ?? guessed,
+      minutes: Number(minutes) >= 1 && Number(minutes) <= 1440 ? Math.round(Number(minutes)) : null,
     };
     let id = dish?.id;
     if (dish) {
@@ -257,6 +260,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
               setName(r.name);
               setUrl(r.url);
               if (r.servings) setServings(r.servings);
+              if (r.minutes) setMinutes(String(r.minutes));
               setIngredients(recipeDrafts(r));
               if (!imageUrl && r.image) {
                 const img = await importDishImage(family.id, r.image);
@@ -279,6 +283,22 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
             onChange={(e) => setServings(Number(e.target.value))}
           />
         </div>
+      </div>
+      <div className="w-36">
+        <label className="label" htmlFor="dminutes">
+          Tid (minutter)
+        </label>
+        <input
+          id="dminutes"
+          className="input"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1440}
+          placeholder="F.eks. 30"
+          value={minutes}
+          onChange={(e) => setMinutes(e.target.value)}
+        />
       </div>
       <div>
         <span className="label">Kategori</span>
