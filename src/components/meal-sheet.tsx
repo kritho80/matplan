@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase/client";
-import { dishEmoji, guessDishCategory } from "@/lib/dish-categories";
+import {
+  DISH_CATEGORY_BY_ID,
+  dishEmoji,
+  guessDishCategory,
+  isDishCategory,
+} from "@/lib/dish-categories";
+import { fetchAiSuggestions, loadAiKeyHint, type AiSuggestion } from "@/lib/ai";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, addDays, fromISO, shortDate, toISO } from "@/lib/dates";
@@ -160,6 +166,42 @@ function MealForm({
     ).slice(0, 8);
   }, [dishes, title, selected, family.id]);
 
+  // 🤖 AI-forslag (bare når familien har lagt inn egen nøkkel)
+  const [aiHint, setAiHint] = useState<string | null | false>(false);
+  const [aiIdeas, setAiIdeas] = useState<AiSuggestion[] | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiCategory, setAiCategory] = useState<string | null>(null);
+  useEffect(() => {
+    loadAiKeyHint(family.id).then(setAiHint);
+  }, [family.id]);
+  async function askAi() {
+    setAiBusy(true);
+    setAiError(null);
+    const res = await fetchAiSuggestions(family.id, date);
+    setAiBusy(false);
+    if (res.error || !res.suggestions)
+      setAiError(res.error ?? "Fikk ingen forslag.");
+    else setAiIdeas(res.suggestions);
+  }
+  function pickAi(a: AiSuggestion) {
+    if (selected) unpick();
+    setTitle(a.name);
+    setAiCategory(a.category);
+    setLines((prev) => [
+      ...prev.filter((l) => !l.fromAi),
+      ...a.ingredients.map((i) => ({
+        name: i.name,
+        quantity: i.quantity || null,
+        pantry: false,
+        fromAi: true,
+      })),
+    ]);
+    setSaveToBank(true);
+    setBankKind("recipe");
+    setIdeas(null);
+  }
+
   // ✨ Forslag fra rettebanken
   const [ideas, setIdeas] = useState<Suggestion[] | null>(null);
   const [shownIdeas, setShownIdeas] = useState<Set<string>>(new Set());
@@ -274,10 +316,12 @@ function MealForm({
           kind: bankKind,
           url: recipeUrl.trim() || null,
           servings,
-          category: guessDishCategory(
-            title,
-            lines.map((l) => l.name),
-          ),
+          category:
+            (isDishCategory(aiCategory) ? aiCategory : null) ??
+            guessDishCategory(
+              title,
+              lines.map((l) => l.name),
+            ),
           created_by: me.id,
         })
         .select("id")
@@ -292,16 +336,14 @@ function MealForm({
           product_id: l.product_id ?? null,
         }));
       if (ingredients.length) {
-        const { error: e2 } = await supabase
-          .from("dish_ingredients")
-          .insert(
-            ingredients.map((i, position) => ({
-              ...i,
-              position,
-              dish_id: dish.id,
-              family_id: family.id,
-            })),
-          );
+        const { error: e2 } = await supabase.from("dish_ingredients").insert(
+          ingredients.map((i, position) => ({
+            ...i,
+            position,
+            dish_id: dish.id,
+            family_id: family.id,
+          })),
+        );
         if (e2) return fail(e2.message);
       }
       await supabase
@@ -473,6 +515,54 @@ function MealForm({
             >
               ↻ Nye forslag
             </button>
+            {aiHint !== false && (
+              <div className="mt-2 border-t border-brand-200 pt-2">
+                {aiIdeas && aiIdeas.length > 0 && (
+                  <ul className="mb-1 space-y-1">
+                    {aiIdeas.map((a) => (
+                      <li key={a.name}>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-3 rounded-lg bg-white px-3 py-2.5 text-left shadow-sm active:bg-stone-50"
+                          onClick={() => pickAi(a)}
+                        >
+                          <span className="text-xl" aria-hidden>
+                            {isDishCategory(a.category)
+                              ? DISH_CATEGORY_BY_ID[a.category].emoji
+                              : "🍽️"}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">{a.name}</span>
+                            <span className="block text-xs text-stone-500">
+                              {a.why} · ca. {a.minutes} min ·{" "}
+                              {a.ingredients.length} varer
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-full bg-violet-100 px-1.5 text-[10px] font-semibold text-violet-800 uppercase">
+                            AI
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {aiError && (
+                  <p className="px-2 py-1 text-sm text-red-600">{aiError}</p>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary w-full text-sm"
+                  onClick={askAi}
+                  disabled={aiBusy}
+                >
+                  {aiBusy
+                    ? "AI tenker …"
+                    : aiIdeas
+                      ? "🤖 Nye AI-forslag"
+                      : "🤖 Spør AI om nye retter"}
+                </button>
+              </div>
+            )}
           </div>
         )}
         {showSuggestions && suggestions.length > 0 && (

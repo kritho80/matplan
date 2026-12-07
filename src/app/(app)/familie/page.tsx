@@ -9,6 +9,7 @@ import { MemberSheet } from "@/components/member-sheet";
 import { SetPin } from "@/components/set-pin";
 import { QRCodeSVG } from "qrcode.react";
 import { StaplesEditor } from "@/components/staples-editor";
+import { AiKeyEditor } from "@/components/ai-key-editor";
 import { ROLE_LABEL, type Member } from "@/lib/types";
 
 type Invite = { id: string; token: string; role: string; expires_at: string };
@@ -222,6 +223,11 @@ function FamilyPageInner() {
         <section>
           <h2 className="mb-2 font-semibold">Basisvarer</h2>
           <StaplesEditor />
+        </section>
+
+        <section>
+          <h2 className="mb-2 font-semibold">AI-forslag</h2>
+          <AiKeyEditor />
         </section>
 
         <section className="pb-6">
