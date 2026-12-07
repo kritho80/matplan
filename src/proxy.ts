@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/logg-inn", "/auth"];
+// /api/mcp og /.well-known bruker OAuth-token (Bearer), ikke innloggingskapsel
+const PUBLIC_PATHS = ["/logg-inn", "/auth", "/api/mcp", "/.well-known"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

@@ -28,6 +28,12 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Basisvarer: `family_staples` per husstand. Global standardliste = `products.staple_default` (generelle varer). `ensure_family_staples(fid)` kopierer standardlisten inn første gang (flagg i `families.settings.staples_initialized`). Ingredienser som matcher (`isStaple()` i `src/lib/staples.ts`) merkes «Har» når de legges på en middag.
 - Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
 
+## Tilkobling for egen Claude (MCP)
+- `src/app/api/mcp/route.ts`: MCP-server (Streamable HTTP, uten tilstand) med verktøyene i `src/lib/server/mcp.ts`. Hver forespørsel kjører med brukerens OAuth-token mot Supabase, så RLS gjelder som i appen.
+- Innlogging: Supabase Auth sin OAuth 2.1-server (slås på i dashboardet, Authentication → OAuth Server, godkjenningssti `/oauth/consent`). Metadata: `/.well-known/oauth-protected-resource`. Godkjenningssiden er `src/app/oauth/consent/page.tsx`.
+- Familie → Tilkoblinger viser adressen og tilkoblede apper (`listGrants`/`revokeGrant`).
+- Nye verktøy legges i `createMatplanServer()`. Handlelisten fylles ikke av seg selv: `add_week_to_shopping_list` bruker `syncWeek()`.
+
 ## Mobil først
 - Design for 375 px bredde først. Store trykkflater (min. 44 px), bunnmeny, bunnark (`Sheet`) i stedet for modaler.
 - Respekter safe-area (`pt-safe`, `pb-safe`).

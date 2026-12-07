@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
 import { itemCategory } from "@/lib/products";
 import type {
@@ -126,8 +127,12 @@ export function computeWeek(
 }
 
 /** Henter middager, ingredienser og handlelistevarer for perioden. */
-export async function loadWeekData(familyId: string, from: string, to: string) {
-  const supabase = getSupabase();
+export async function loadWeekData(
+  familyId: string,
+  from: string,
+  to: string,
+  supabase: SupabaseClient = getSupabase(),
+) {
   const { data: mealsData } = await supabase
     .from("meal_entries")
     .select("id,date,title,dish:dishes(category)")
@@ -135,7 +140,7 @@ export async function loadWeekData(familyId: string, from: string, to: string) {
     .eq("meal_type", "dinner")
     .gte("date", from)
     .lte("date", to);
-  const meals = (mealsData as WeekMeal[]) ?? [];
+  const meals = (mealsData as unknown as WeekMeal[]) ?? [];
   const { data: statusData } = await supabase
     .from("week_status")
     .select("week_start,ordered_at")
@@ -177,8 +182,8 @@ export async function syncWeek(
   familyId: string,
   memberId: string,
   diff: WeekDiff,
+  supabase: SupabaseClient = getSupabase(),
 ) {
-  const supabase = getSupabase();
   if (diff.missing.length) {
     const { error } = await supabase.from("shopping_items").insert(
       diff.missing.map(({ ing }) => ({
@@ -227,8 +232,9 @@ export async function setWeekOrdered(
   weekStart: string,
   memberId: string,
   ordered: boolean,
+  supabase: SupabaseClient = getSupabase(),
 ) {
-  const { error } = await getSupabase()
+  const { error } = await supabase
     .from("week_status")
     .upsert(
       {

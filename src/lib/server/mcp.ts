@@ -1,0 +1,625 @@
+import "server-only";
+
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { addDays, fromISO, isoWeek, startOfWeek, toISO } from "@/lib/dates";
+import { DISH_CATEGORIES } from "@/lib/dish-categories";
+import { parseItemLine } from "@/lib/items";
+import { itemCategory } from "@/lib/products";
+import { isStaple } from "@/lib/staples";
+import { fetchRecipe } from "@/lib/server/recipe-page";
+import { computeWeek, loadWeekData, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
+import type { Dish, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
+
+/**
+ * Matplan som MCP-server: familien kobler sin egen Claude til appen.
+ * Claude logger inn via Supabase sin OAuth-tjeneste, og alle spørringer går med brukerens
+ * token, så RLS bestemmer hva Claude kan se og endre (samme som i appen).
+ */
+
+export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const SUPABASE_KEY =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+export type McpUser = { id: string; email: string | null };
+
+/** Supabase-klient som kjører som brukeren bak OAuth-tokenet. */
+export function userClient(token: string): SupabaseClient {
+  return createClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+export async function verifyToken(token: string): Promise<{ db: SupabaseClient; user: McpUser } | null> {
+  const db = userClient(token);
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) return null;
+  return { db, user: { id: data.user.id, email: data.user.email ?? null } };
+}
+
+const INSTRUCTIONS = `Matplan er familiens middagsplanlegger: en meny med middager per dag og en felles handleliste.
+Snakk norsk (bokmål) med brukeren med mindre de skriver på et annet språk.
+
+Slik fungerer det:
+- Middagene ligger i menyen med ingredienser. Handlelisten fylles IKKE automatisk: når uken er klar, legger man den i handlelisten (add_week_to_shopping_list), eller brukeren trykker «Legg i handlelisten» i appen.
+- Ingredienser familien vanligvis har (basisvarer som salt, pepper, olje, ris) merkes «har» og havner ikke som noe å kjøpe.
+
+Planlegge middager:
+1. Kall get_planning_context først. Den har medlemmenes allergier, diett, liker og liker ikke, middager som er planlagt og spist nylig, familiens rettebank og basisvarer.
+2. Harde regler: aldri noe som strider mot en allergi eller diett. Unngå det noen ikke liker. Ikke gjenta middager fra de siste to ukene.
+3. Varier hovedingrediens (kjøtt, kylling, fisk, vegetar, pasta …) og ikke samme kategori to dager på rad. Bruk gjerne retter fra rettebanken (dish_id) som familien har laget før, og finn nye oppskrifter på norske oppskriftssider (matprat.no, godt.no, tine.no, meny.no). Les en oppskrift med get_web_recipe før du legger den inn.
+4. Vis forslaget som en kort liste (ukedag og dato – middag – kilde – hvorfor) og spør om endringer før du lagrer.
+5. Lagre med save_week_plan (eller add_dinner for én middag). Ingrediensene skrives som «navn» + «mengde», f.eks. name «Kjøttdeig», quantity «400 g».
+6. Spør om uken skal legges i handlelisten, og bruk add_week_to_shopping_list.
+
+Datoer er YYYY-MM-DD. Uker starter mandag.`;
+
+type Ctx = {
+  db: SupabaseClient;
+  user: McpUser;
+  member: Member;
+  familyId: string;
+};
+
+const ingredientSchema = z.object({
+  name: z.string().min(1).max(120).describe("Varenavn, f.eks. «Kjøttdeig»"),
+  quantity: z.string().max(40).nullish().describe("Mengde, f.eks. «400 g», «2 stk», «1 boks»"),
+  pantry: z
+    .boolean()
+    .optional()
+    .describe("true = noe familien vanligvis har (blir merket «har»). Basisvarer merkes automatisk."),
+});
+
+const dinnerSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato, YYYY-MM-DD"),
+  title: z.string().min(1).max(200).describe("Navn på middagen"),
+  dish_id: z
+    .string()
+    .uuid()
+    .optional()
+    .describe("Rett fra rettebanken. Uten ingredients brukes rettens ingredienser."),
+  recipe_url: z.string().url().optional().describe("Lenke til oppskriften"),
+  servings: z.number().int().min(1).max(50).optional().describe("Antall porsjoner"),
+  notes: z.string().max(1000).optional(),
+  ingredients: z.array(ingredientSchema).max(60).optional(),
+});
+
+type DinnerInput = z.infer<typeof dinnerSchema>;
+
+function text(data: unknown) {
+  return {
+    content: [
+      {
+        type: "text" as const,
+        text: typeof data === "string" ? data : JSON.stringify(data, null, 2),
+      },
+    ],
+  };
+}
+
+function fail(message: string) {
+  return { ...text(message), isError: true };
+}
+
+async function loadContext(db: SupabaseClient, user: McpUser): Promise<Ctx | string> {
+  const { data, error } = await db
+    .from("family_members")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("created_at")
+    .limit(1);
+  if (error) return error.message;
+  const member = (data as Member[] | null)?.[0];
+  if (!member) return "Brukeren er ikke med i noen familie i Matplan ennå.";
+  return { db, user, member, familyId: member.family_id };
+}
+
+function today() {
+  // Familien bor i Norge; serveren kjører i UTC
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
+}
+
+async function loadStaples(ctx: Ctx): Promise<FamilyStaple[]> {
+  await ctx.db.rpc("ensure_family_staples", { fid: ctx.familyId });
+  const { data } = await ctx.db
+    .from("family_staples")
+    .select("*")
+    .eq("family_id", ctx.familyId)
+    .order("name");
+  return (data as FamilyStaple[]) ?? [];
+}
+
+/** Finn et generelt produkt med nøyaktig samme navn (f.eks. «Lettmelk»), så handlelisten kan regne pakker. */
+async function matchProducts(ctx: Ctx, names: string[]) {
+  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+  const map = new Map<string, { id: string; category: string | null }>();
+  if (!unique.length) return map;
+  const { data } = await ctx.db
+    .from("products")
+    .select("id,name,category,kind")
+    .eq("kind", "generic")
+    .in("name", unique.flatMap((n) => [n, n.charAt(0).toUpperCase() + n.slice(1)]));
+  for (const p of (data as { id: string; name: string; category: string | null }[]) ?? [])
+    map.set(p.name.toLowerCase(), { id: p.id, category: p.category });
+  return map;
+}
+
+async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staples: FamilyStaple[]) {
+  const { db, familyId } = ctx;
+  let lines = input.ingredients?.map((i) => ({
+    name: i.name.trim(),
+    quantity: i.quantity?.trim() || null,
+    pantry: i.pantry ?? false,
+    product_id: null as string | null,
+  }));
+  let dishId: string | null = null;
+  let recipeUrl = input.recipe_url ?? null;
+  let servings = input.servings ?? null;
+
+  if (input.dish_id) {
+    const { data: dish } = await db
+      .from("dishes")
+      .select("id,family_id,name,url,servings,dish_ingredients(name,quantity,pantry,product_id,position)")
+      .eq("id", input.dish_id)
+      .maybeSingle();
+    if (!dish) return { date: input.date, error: "Fant ikke retten i rettebanken." };
+    // Retter fra fellesbanken kan brukes, men middagen kobles bare til egne retter
+    if (dish.family_id === familyId) dishId = dish.id;
+    recipeUrl ??= dish.url;
+    servings ??= dish.servings;
+    if (!lines)
+      lines = (
+        (dish.dish_ingredients as {
+          name: string;
+          quantity: string | null;
+          pantry: boolean;
+          product_id: string | null;
+          position: number;
+        }[]) ?? []
+      )
+        .sort((a, b) => a.position - b.position)
+        .map((i) => ({ name: i.name, quantity: i.quantity, pantry: i.pantry, product_id: i.product_id }));
+  }
+  lines ??= [];
+
+  const { data: existing } = await db
+    .from("meal_entries")
+    .select("id,title")
+    .eq("family_id", familyId)
+    .eq("meal_type", "dinner")
+    .eq("date", input.date);
+  const current = (existing as { id: string; title: string }[] | null) ?? [];
+  if (current.length && !replace)
+    return {
+      date: input.date,
+      error: `Det står allerede «${current.map((m) => m.title).join(", ")}» på denne dagen. Spør brukeren om middagen skal byttes ut (replace: true).`,
+    };
+
+  const products = await matchProducts(
+    ctx,
+    lines.filter((l) => !l.product_id).map((l) => l.name),
+  );
+
+  const payload = {
+    family_id: familyId,
+    date: input.date,
+    meal_type: "dinner",
+    title: input.title.trim(),
+    recipe_url: recipeUrl,
+    servings,
+    notes: input.notes?.trim() || null,
+    source: "ai",
+    dish_id: dishId,
+  };
+
+  let mealId: string;
+  if (current.length) {
+    mealId = current[0].id;
+    const { error } = await db.from("meal_entries").update(payload).eq("id", mealId);
+    if (error) return { date: input.date, error: error.message };
+    // Varer fra den gamle middagen som ikke er handlet, tas ut av handlelisten
+    await db.from("shopping_items").delete().eq("meal_entry_id", mealId).neq("status", "bought");
+    await db.from("meal_ingredients").delete().eq("meal_entry_id", mealId);
+    for (const extra of current.slice(1)) {
+      await db.from("shopping_items").delete().eq("meal_entry_id", extra.id).neq("status", "bought");
+      await db.from("meal_entries").delete().eq("id", extra.id);
+    }
+  } else {
+    const { data, error } = await db
+      .from("meal_entries")
+      .insert({ ...payload, created_by: ctx.member.id })
+      .select("id")
+      .single();
+    if (error) return { date: input.date, error: error.message };
+    mealId = data.id;
+  }
+
+  if (lines.length) {
+    const { error } = await db.from("meal_ingredients").insert(
+      lines.map((l, position) => {
+        const product_id = l.product_id ?? products.get(l.name.toLowerCase())?.id ?? null;
+        return {
+          family_id: familyId,
+          meal_entry_id: mealId,
+          name: l.name,
+          quantity: l.quantity,
+          product_id,
+          pantry: l.pantry || isStaple(staples, { name: l.name, product_id }),
+          position,
+        };
+      }),
+    );
+    if (error) return { date: input.date, id: mealId, error: `Middagen er lagret, men ikke ingrediensene: ${error.message}` };
+  }
+  return {
+    date: input.date,
+    id: mealId,
+    title: payload.title,
+    replaced: current.length > 0,
+    ingredients: lines.length,
+  };
+}
+
+function summarizeDish(d: Dish) {
+  return {
+    id: d.id,
+    name: d.name,
+    kind: d.kind,
+    category: d.category,
+    shared: d.visibility === "global",
+    times_used: d.times_used,
+    last_used_on: d.last_used_on,
+    url: d.url,
+    servings: d.servings,
+    ingredients: (d.dish_ingredients ?? [])
+      .sort((a, b) => a.position - b.position)
+      .map((i) => ({ name: i.name, quantity: i.quantity, pantry: i.pantry })),
+  };
+}
+
+export function createMatplanServer(db: SupabaseClient, user: McpUser) {
+  const server = new McpServer(
+    { name: "matplan", version: "1.0.0" },
+    { instructions: INSTRUCTIONS },
+  );
+
+  let ctxPromise: Promise<Ctx | string> | null = null;
+  const ctx = () => (ctxPromise ??= loadContext(db, user));
+
+  server.registerTool(
+    "get_planning_context",
+    {
+      title: "Hent planleggingsgrunnlag",
+      description:
+        "Familien, medlemmenes allergier/diett/liker/liker ikke, middager i perioden (standard: 14 dager bakover til 21 dager frem), rettebanken, basisvarer og ukestatus for handlelisten. Kall denne før du foreslår middager.",
+      inputSchema: {
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Fra dato, YYYY-MM-DD"),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Til dato, YYYY-MM-DD"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ from, to }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const t = today();
+      const start = from ?? toISO(addDays(fromISO(t), -14));
+      const end = to ?? toISO(addDays(fromISO(t), 21));
+      const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week] =
+        await Promise.all([
+          c.db.from("families").select("id,name,default_servings").eq("id", c.familyId).single(),
+          c.db.from("family_members").select("*").eq("family_id", c.familyId).order("created_at"),
+          c.db
+            .from("meal_entries")
+            .select("id,date,title,recipe_url,servings,source,dish:dishes(id,category),meal_ingredients(name,quantity,pantry)")
+            .eq("family_id", c.familyId)
+            .eq("meal_type", "dinner")
+            .gte("date", start)
+            .lte("date", end)
+            .order("date"),
+          c.db
+            .from("dishes")
+            .select("*, dish_ingredients(*)")
+            .eq("family_id", c.familyId)
+            .order("times_used", { ascending: false })
+            .limit(200),
+          loadStaples(c),
+          loadWeekData(c.familyId, toISO(startOfWeek(fromISO(start))), end, c.db),
+        ]);
+
+      const weeks: Record<string, unknown>[] = [];
+      for (let m = startOfWeek(fromISO(start)); toISO(m) <= end; m = addDays(m, 7)) {
+        const ws = toISO(m);
+        const we = toISO(addDays(m, 6));
+        const wm = week.meals.filter((x) => x.date >= ws && x.date <= we);
+        if (!wm.length) continue;
+        const s = computeWeek(wm, week.ingredients, week.items, week.ordered[ws] ?? null);
+        weeks.push({
+          week: isoWeek(m),
+          week_start: ws,
+          dinners: wm.length,
+          shopping_list: WEEK_STATE_LABEL[s.state].label,
+          state: s.state,
+          not_in_list: s.missing.length,
+        });
+      }
+
+      return text({
+        today: t,
+        me: { id: c.member.id, name: c.member.display_name },
+        family: family,
+        members: ((members as Member[]) ?? []).map((m) => ({
+          name: m.display_name,
+          role: m.role,
+          allergies: m.allergies,
+          diet: m.diet,
+          likes: m.likes,
+          dislikes: m.dislikes,
+          notes: m.notes,
+        })),
+        dinners: meals ?? [],
+        weeks,
+        dish_categories: DISH_CATEGORIES.map((d) => d.id),
+        dish_bank: ((dishes as Dish[]) ?? []).map(summarizeDish),
+        staples_usually_have: staples.map((s) => s.name),
+      });
+    },
+  );
+
+  server.registerTool(
+    "search_dishes",
+    {
+      title: "Søk i rettebanken",
+      description:
+        "Søk i familiens rettebank og fellesbanken (retter andre familier har delt). Gir ingredienser og dish_id som kan brukes i add_dinner/save_week_plan.",
+      inputSchema: {
+        query: z.string().max(100).optional().describe("Søkeord i navn eller ingredienser. Tomt = alle."),
+        category: z.string().optional().describe("Hovedkategori, f.eks. fisk, kylling, vegetar"),
+        include_shared: z.boolean().optional().describe("Ta med fellesbanken (standard: true)"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query, category, include_shared }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      let q = c.db.from("dishes").select("*, dish_ingredients(*)").limit(300);
+      q =
+        include_shared === false
+          ? q.eq("family_id", c.familyId)
+          : q.or(`family_id.eq.${c.familyId},visibility.eq.global`);
+      if (category) q = q.eq("category", category);
+      const { data, error } = await q;
+      if (error) return fail(error.message);
+      const needle = query?.trim().toLowerCase();
+      const list = ((data as Dish[]) ?? [])
+        .filter(
+          (d) =>
+            !needle ||
+            d.name.toLowerCase().includes(needle) ||
+            (d.dish_ingredients ?? []).some((i) => i.name.toLowerCase().includes(needle)),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.family_id === c.familyId) - Number(a.family_id === c.familyId) ||
+            b.times_used - a.times_used,
+        )
+        .slice(0, 40)
+        .map((d) => ({ ...summarizeDish(d), own: d.family_id === c.familyId }));
+      return text(list.length ? list : "Ingen retter funnet.");
+    },
+  );
+
+  server.registerTool(
+    "get_web_recipe",
+    {
+      title: "Les oppskrift fra lenke",
+      description:
+        "Leser en oppskrift fra en nettside (matprat.no, godt.no, tine.no, meny.no og andre med schema.org/Recipe): navn, porsjoner, tid og ingredienslinjer tolket til navn + mengde.",
+      inputSchema: { url: z.string().url() },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ url }) => {
+      const r = await fetchRecipe(url);
+      if ("error" in r) return fail(r.error);
+      return text({
+        ...r,
+        parsed_ingredients: r.ingredients
+          .map((line) => parseItemLine(line))
+          .filter((p): p is { name: string; quantity: string | null } => !!p),
+      });
+    },
+  );
+
+  server.registerTool(
+    "add_dinner",
+    {
+      title: "Legg til middag",
+      description:
+        "Legger én middag i menyen på en dato, med ingredienser. Står det noe der fra før, feiler kallet med mindre replace er true. Handlelisten oppdateres ikke – bruk add_week_to_shopping_list etterpå.",
+      inputSchema: {
+        ...dinnerSchema.shape,
+        replace: z.boolean().optional().describe("Bytt ut middagen som står på dagen fra før"),
+      },
+    },
+    async ({ replace, ...input }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const staples = await loadStaples(c);
+      const r = await saveDinner(c, input, replace ?? false, staples);
+      return "error" in r && r.error ? fail(r.error) : text(r);
+    },
+  );
+
+  server.registerTool(
+    "save_week_plan",
+    {
+      title: "Lagre ukesplan",
+      description:
+        "Lagrer flere middager i menyen på én gang (én per dato). Dager som allerede har middag hoppes over med mindre replace er true. Handlelisten oppdateres ikke – bruk add_week_to_shopping_list etterpå.",
+      inputSchema: {
+        meals: z.array(dinnerSchema).min(1).max(21),
+        replace: z.boolean().optional().describe("Bytt ut middager som står på dagene fra før"),
+      },
+    },
+    async ({ meals, replace }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const staples = await loadStaples(c);
+      const results = [];
+      for (const m of meals) results.push(await saveDinner(c, m, replace ?? false, staples));
+      return text(results);
+    },
+  );
+
+  server.registerTool(
+    "remove_dinner",
+    {
+      title: "Fjern middag",
+      description:
+        "Fjerner middagen på en dato fra menyen. Varer fra middagen som ikke er handlet, tas ut av handlelisten.",
+      inputSchema: { date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) },
+      annotations: { destructiveHint: true },
+    },
+    async ({ date }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const { data } = await c.db
+        .from("meal_entries")
+        .select("id,title")
+        .eq("family_id", c.familyId)
+        .eq("meal_type", "dinner")
+        .eq("date", date);
+      const meals = (data as { id: string; title: string }[]) ?? [];
+      if (!meals.length) return fail("Ingen middag på den datoen.");
+      for (const m of meals) {
+        await c.db.from("shopping_items").delete().eq("meal_entry_id", m.id).neq("status", "bought");
+        const { error } = await c.db.from("meal_entries").delete().eq("id", m.id);
+        if (error) return fail(error.message);
+      }
+      return text({ removed: meals.map((m) => m.title), date });
+    },
+  );
+
+  server.registerTool(
+    "get_shopping_list",
+    {
+      title: "Hent handlelisten",
+      description:
+        "Handlelisten: varer å kjøpe (needed), varer familien har (have) og handlede varer siste uke (bought), med hvilken middag de hører til.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const since = new Date(Date.now() - 7 * 86400000).toISOString();
+      const { data, error } = await c.db
+        .from("shopping_items")
+        .select("name,quantity,status,category,checked_at,meal:meal_entries(date,title)")
+        .eq("family_id", c.familyId)
+        .or(`status.neq.bought,checked_at.gte."${since}"`)
+        .order("created_at");
+      if (error) return fail(error.message);
+      type Row = Pick<ShoppingItem, "name" | "quantity" | "status" | "category"> & {
+        meal: { date: string; title: string } | null;
+      };
+      const rows = (data as unknown as Row[]) ?? [];
+      const pick = (s: string) =>
+        rows
+          .filter((r) => r.status === s)
+          .map((r) => ({
+            name: r.name,
+            quantity: r.quantity,
+            category: r.category,
+            for_dinner: r.meal ? `${r.meal.title} (${r.meal.date})` : null,
+          }));
+      return text({ needed: pick("needed"), have: pick("have"), bought_last_week: pick("bought") });
+    },
+  );
+
+  server.registerTool(
+    "add_to_shopping_list",
+    {
+      title: "Legg til i handlelisten",
+      description:
+        "Legger varer i handlelisten (utenom middagene), f.eks. melk, frukt eller pålegg. Varer til middagene legges inn med add_week_to_shopping_list.",
+      inputSchema: {
+        items: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(120),
+              quantity: z.string().max(40).nullish().describe("F.eks. «2», «1 l», «500 g»"),
+            }),
+          )
+          .min(1)
+          .max(50),
+      },
+    },
+    async ({ items }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const products = await matchProducts(c, items.map((i) => i.name));
+      const { error } = await c.db.from("shopping_items").insert(
+        items.map((i) => {
+          const p = products.get(i.name.trim().toLowerCase());
+          return {
+            family_id: c.familyId,
+            name: i.name.trim(),
+            quantity: i.quantity?.trim() || null,
+            product_id: p?.id ?? null,
+            category: itemCategory(i.name, p),
+            status: "needed",
+            added_by: c.member.id,
+          };
+        }),
+      );
+      if (error) return fail(error.message);
+      return text({ added: items.map((i) => i.name) });
+    },
+  );
+
+  server.registerTool(
+    "add_week_to_shopping_list",
+    {
+      title: "Legg uken i handlelisten",
+      description:
+        "Legger ingrediensene til ukens middager i handlelisten (samme som knappen «Legg i handlelisten» i appen). Nye varer legges inn, endrede oppdateres og varer fra middager som er fjernet tas ut.",
+      inputSchema: {
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .describe("En dato i uken (YYYY-MM-DD)"),
+      },
+    },
+    async ({ date }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const monday = startOfWeek(fromISO(date));
+      const ws = toISO(monday);
+      const data = await loadWeekData(c.familyId, ws, toISO(addDays(monday, 6)), c.db);
+      const s = computeWeek(data.meals, data.ingredients, data.items, data.ordered[ws] ?? null);
+      if (s.state === "empty") return fail("Ingen middager med ingredienser denne uken.");
+      if (!s.missing.length && !s.changed.length && !s.removed.length)
+        return text({ week: isoWeek(monday), status: WEEK_STATE_LABEL[s.state].label, changes: 0 });
+      const err = await syncWeek(c.familyId, c.member.id, s, c.db);
+      if (err) return fail(err);
+      // Endringer etter at uken var bestilt: ikke lenger «bestilt»
+      if (data.ordered[ws])
+        await c.db
+          .from("week_status")
+          .update({ ordered_at: null, ordered_by: null, updated_at: new Date().toISOString() })
+          .eq("family_id", c.familyId)
+          .eq("week_start", ws);
+      return text({
+        week: isoWeek(monday),
+        added: s.missing.map((m) => m.ing.name),
+        updated: s.changed.map((m) => m.ing.name),
+        removed: s.removed.map((m) => m.item.name),
+      });
+    },
+  );
+
+  return server;
+}
+
