@@ -12,7 +12,7 @@ import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, addDays, fromISO, shortDate, toISO } from "@/lib/dates";
 import { RecipeImportButton } from "@/components/recipe-import-button";
-import { recipeDraftsWithProducts } from "@/lib/recipes";
+import { importRecipe, recipeDraftsWithProducts } from "@/lib/recipes";
 import { suggestDishes, type NearbyMeal, type Suggestion } from "@/lib/suggest";
 import {
   DISH_KIND_LABEL,
@@ -121,6 +121,7 @@ function MealForm({
   const [selected, setSelected] = useState<Dish | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [saveToBank, setSaveToBank] = useState(false);
+  const [fetchingLink, setFetchingLink] = useState(false);
   const [bankKind, setBankKind] = useState<DishKind>("recipe");
 
   useEffect(() => {
@@ -219,7 +220,7 @@ function MealForm({
     ? dishes.find((d) => d.id === meal.dish_id)
     : undefined;
 
-  function pick(d: Dish) {
+  async function pick(d: Dish) {
     setSelected(d);
     setTitle(d.name);
     setRecipeUrl(d.url ?? "");
@@ -233,6 +234,19 @@ function MealForm({
       })),
     ]);
     setShowSuggestions(false);
+    // Favoritt fra lenke: ingrediensene hentes fra oppskriftssiden hver gang
+    if (d.link_only && d.url) {
+      setFetchingLink(true);
+      const r = await importRecipe(d.url);
+      setFetchingLink(false);
+      if ("error" in r) return setError(`Fikk ikke hentet ingrediensene: ${r.error}`);
+      if (r.servings && !d.servings) setServings(r.servings);
+      const drafts = await recipeDraftsWithProducts(r);
+      setLines((prev) => [
+        ...prev.filter((l) => l.fromDish === undefined),
+        ...drafts.map((x) => ({ ...x, fromDish: d.id })),
+      ]);
+    }
   }
 
   function unpick() {
@@ -278,16 +292,19 @@ function MealForm({
     if (err) return fail(err);
 
     // Lagre som ny rett i banken med ingrediensene som hører til middagen
+    // Hentet fra en oppskriftslenke: lagres bare som favoritt (tittel, lenke, kategori) – vi kopierer ikke oppskriften
+    const asFavorite = isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport);
     if (saveToBank && !selected && !meal?.dish_id) {
       const { data: dish, error } = await supabase
         .from("dishes")
         .insert({
           family_id: family.id,
           name: title.trim(),
-          kind: bankKind,
+          kind: asFavorite ? "recipe" : bankKind,
+          link_only: asFavorite,
           url: recipeUrl.trim() || null,
-          servings,
-          minutes: importedMinutes,
+          servings: asFavorite ? null : servings,
+          minutes: asFavorite ? null : importedMinutes,
           category: guessDishCategory(
             title,
             lines.map((l) => l.name),
@@ -297,7 +314,7 @@ function MealForm({
         .select("id")
         .single();
       if (error) return fail(error.message);
-      const ingredients = lines
+      const ingredients = (asFavorite ? [] : lines)
         .filter((l) => l.name.trim())
         .map((l) => ({
           name: l.name.trim(),
@@ -553,7 +570,13 @@ function MealForm({
               Fjern
             </button>
           </div>
-          {(selected.dish_ingredients ?? []).length > 0 ? (
+          {selected.link_only ? (
+            <p className="text-xs text-stone-500">
+              {fetchingLink
+                ? "Henter ingrediensene fra oppskriftssiden …"
+                : "⭐ Favoritt fra lenke – ingrediensene er hentet fra siden og lagt til under."}
+            </p>
+          ) : (selected.dish_ingredients ?? []).length > 0 ? (
             <p className="text-xs text-stone-500">
               Ingrediensene er lagt til under. Fjern det du ikke trenger, eller
               trykk «Har».
@@ -681,9 +704,17 @@ function MealForm({
               checked={saveToBank}
               onChange={(e) => setSaveToBank(e.target.checked)}
             />
-            Lagre i rettebanken
+            {isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport)
+              ? "⭐ Lagre som favoritt i Retter"
+              : "Lagre i rettebanken"}
           </label>
-          {saveToBank && (
+          {saveToBank && isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport) && (
+            <p className="mt-2 text-xs text-stone-500">
+              Vi lagrer bare navnet og lenken (og stjernene deres). Ingrediensene hentes fra siden hver gang
+              dere bruker retten.
+            </p>
+          )}
+          {saveToBank && !(isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport)) && (
             <div className="mt-3 grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
               {(["recipe", "ready_meal"] as const).map((k) => (
                 <button

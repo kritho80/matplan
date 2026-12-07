@@ -55,6 +55,7 @@ Planlegge middager:
 3. Varier hovedingrediens (kjøtt, kylling, fisk, vegetar, pasta …) og ikke samme kategori to dager på rad. Bruk gjerne retter fra rettebanken (dish_id) som familien har laget før, og finn nye oppskrifter på norske oppskriftssider (matprat.no, godt.no, tine.no, meny.no). Les en oppskrift med get_web_recipe før du legger den inn.
 4. Vis forslaget som en kort liste (ukedag og dato – middag – kilde – hvorfor) og spør om endringer før du lagrer.
 5. Lagre med save_week_plan (eller add_dinner for én middag). Ingrediensene skrives som «navn» + «mengde», f.eks. name «Kjøttdeig», quantity «400 g».
+   For en oppskrift fra nettet holder det å sende recipe_url uten ingredients – da hentes ingrediensene fra siden. Retter i rettebanken merket favorite_link_only har ingen lagrede ingredienser; de hentes også fra lenken.
 6. Spør om uken skal legges i handlelisten, og bruk add_week_to_shopping_list.
 
 Forslag til én dag («foreslå middag til tirsdag»):
@@ -163,7 +164,7 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
   if (input.dish_id) {
     const { data: dish } = await db
       .from("dishes")
-      .select("id,family_id,name,url,servings,dish_ingredients(name,quantity,pantry,product_id,position)")
+      .select("id,family_id,name,url,servings,link_only,dish_ingredients(name,quantity,pantry,product_id,position)")
       .eq("id", input.dish_id)
       .maybeSingle();
     if (!dish) return { date: input.date, error: "Fant ikke retten i rettebanken." };
@@ -183,6 +184,17 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
       )
         .sort((a, b) => a.position - b.position)
         .map((i) => ({ name: i.name, quantity: i.quantity, pantry: i.pantry, product_id: i.product_id }));
+  }
+  // Favoritt fra lenke eller ny oppskrift fra nettet uten ingredienser: hent dem fra siden nå
+  if (!lines?.length && recipeUrl && !input.ingredients) {
+    const r = await fetchRecipe(recipeUrl);
+    if (!("error" in r)) {
+      servings ??= r.servings;
+      lines = r.ingredients
+        .map((line) => parseRecipeLine(line))
+        .filter((x): x is { name: string; quantity: string | null } => !!x)
+        .map((x) => ({ name: x.name, quantity: x.quantity, pantry: false, product_id: null }));
+    }
   }
   lines ??= [];
 
@@ -272,6 +284,7 @@ function summarizeDish(d: Dish, ratings: DishRating[] = []) {
     name: d.name,
     kind: d.kind,
     category: d.category,
+    favorite_link_only: d.link_only || undefined,
     shared: d.visibility === "global",
     times_used: d.times_used,
     last_used_on: d.last_used_on,

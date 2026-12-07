@@ -22,7 +22,7 @@ export async function chooseSuggestion(
   if (s.dish_id) {
     const { data: dish } = await supabase
       .from("dishes")
-      .select("servings, dish_ingredients(name,quantity,pantry,product_id,position)")
+      .select("servings, link_only, dish_ingredients(name,quantity,pantry,product_id,position)")
       .eq("id", s.dish_id)
       .maybeSingle();
     if (dish) {
@@ -31,7 +31,9 @@ export async function chooseSuggestion(
         (a, b) => a.position - b.position,
       );
     }
-  } else if (s.recipe_url) {
+  }
+  // Favoritt fra lenke (eller forslag fra nettet): ingrediensene hentes fra siden nå
+  if (!lines.length && s.recipe_url) {
     const r = await importRecipe(s.recipe_url);
     if ("error" in r) note = `Fikk ikke hentet ingrediensene (${r.error}) – legg dem inn selv på middagen.`;
     else {

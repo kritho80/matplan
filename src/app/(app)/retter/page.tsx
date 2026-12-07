@@ -3,6 +3,7 @@
 import { DishThumb } from "@/components/recipe-link-card";
 import { RatingBadge, useRatings } from "@/components/star-rating";
 import { summarize } from "@/lib/ratings";
+import { hostOf } from "@/lib/link-preview";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dishEmoji } from "@/lib/dish-categories";
 import { useFamily } from "@/components/family-provider";
@@ -133,7 +134,7 @@ export default function DishesPage() {
                     <span className="block truncate text-sm text-stone-500">
                       <RatingBadge ratings={ratings} k={{ dishId: d.id, url: d.url }} />
                       {summarize(ratings, { dishId: d.id, url: d.url }).avg ? " · " : ""}
-                      {DISH_KIND_LABEL[d.kind]}
+                      {d.link_only ? `⭐ Favoritt fra ${hostOf(d.url) ?? "lenke"}` : DISH_KIND_LABEL[d.kind]}
                       {d.minutes && ` · ⏱ ${d.minutes} min`}
                       {ingr.length > 0 && ` · ${ingr.length} varer`}
                       {d.times_used > 0 && ` · brukt ${d.times_used} ${d.times_used === 1 ? "gang" : "ganger"}`}

@@ -100,6 +100,8 @@ export type Dish = {
   category: string | null;
   /** Tidsbruk i minutter */
   minutes: number | null;
+  /** Favoritt fra lenke: bare tittel, lenke og kategori. Ingrediensene hentes fra siden når retten brukes. */
+  link_only: boolean;
 };
 
 export const DISH_KIND_LABEL: Record<DishKind, string> = {

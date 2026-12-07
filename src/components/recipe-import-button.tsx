@@ -7,9 +7,13 @@ import { importRecipe, type ImportedRecipe } from "@/lib/recipes";
 export function RecipeImportButton({
   url,
   onImported,
+  label = "📥 Hent navn og ingredienser fra lenken",
+  doneText,
 }: {
   url: string;
   onImported: (r: ImportedRecipe) => void | Promise<void>;
+  label?: string;
+  doneText?: (r: ImportedRecipe) => string;
 }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -29,7 +33,9 @@ export function RecipeImportButton({
     setBusy(false);
     setMsg({
       ok: true,
-      text: `Hentet «${r.name}» fra ${r.source}: ${r.ingredients.length} ingredienser${r.servings ? `, ${r.servings} porsjoner` : ""}.`,
+      text: doneText
+        ? doneText(r)
+        : `Hentet «${r.name}» fra ${r.source}: ${r.ingredients.length} ingredienser${r.servings ? `, ${r.servings} porsjoner` : ""}.`,
     });
   }
 
@@ -43,7 +49,7 @@ export function RecipeImportButton({
       >
         {busy
           ? "Henter oppskriften …"
-          : "📥 Hent navn og ingredienser fra lenken"}
+          : label}
       </button>
       {msg && (
         <p className={`text-xs ${msg.ok ? "text-brand-700" : "text-red-600"}`}>

@@ -2,7 +2,7 @@
 
 import { RecipeLinkCard } from "@/components/recipe-link-card";
 import { StarRating } from "@/components/star-rating";
-import { hostOf } from "@/lib/link-preview";
+import { hostOf, isHttpUrl } from "@/lib/link-preview";
 import { useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -11,7 +11,6 @@ import { IngredientEditor } from "@/components/ingredient-editor";
 import { ProductThumb } from "@/components/product-thumb";
 import { DishImageInput } from "@/components/dish-image-input";
 import { RecipeImportButton } from "@/components/recipe-import-button";
-import { recipeDraftsWithProducts } from "@/lib/recipes";
 import { copyDishToFamily, toDraft, type IngredientDraft } from "@/lib/dishes";
 import { DISH_CATEGORIES, guessDishCategory, isDishCategory, type DishCategoryId } from "@/lib/dish-categories";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
@@ -144,6 +143,8 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
   const [visibility, setVisibility] = useState<DishVisibility>(dish?.visibility ?? "private");
   const [imageUrl, setImageUrl] = useState<string | null>(dish?.image_url ?? null);
   const [minutes, setMinutes] = useState<string>(dish?.minutes ? String(dish.minutes) : "");
+  // Favoritt fra lenke: vi lagrer bare navn, lenke og kategori – ikke oppskriften
+  const [linkOnly, setLinkOnly] = useState<boolean>(dish?.link_only ?? false);
   // Valgt kategori. Er ingenting valgt, foreslås en ut fra navnet.
   const [category, setCategory] = useState<DishCategoryId | null>(isDishCategory(dish?.category) ? dish.category : null);
   const ownerFamilyId = dish?.family_id ?? family.id;
@@ -171,7 +172,9 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       visibility,
       image_url: imageUrl,
       category: category ?? guessed,
-      minutes: Number(minutes) >= 1 && Number(minutes) <= 1440 ? Math.round(Number(minutes)) : null,
+      minutes: !linkOnly && Number(minutes) >= 1 && Number(minutes) <= 1440 ? Math.round(Number(minutes)) : null,
+      link_only: linkOnly,
+      ...(linkOnly ? { kind: "recipe" as const, servings: null, image_url: null } : {}),
     };
     let id = dish?.id;
     if (dish) {
@@ -188,7 +191,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       if (error) return fail(error.message);
       id = data.id;
     }
-    const rows = ingredients
+    const rows = (linkOnly ? [] : ingredients)
       .filter((i) => i.name.trim())
       .map((i, position) => ({
         dish_id: id,
@@ -233,7 +236,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
           )}
         </div>
       )}
-      <div className="grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
+      {!linkOnly && <div className="grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
         {(["recipe", "ready_meal"] as const).map((k) => (
           <button
             key={k}
@@ -244,7 +247,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
             {DISH_KIND_LABEL[k]}
           </button>
         ))}
-      </div>
+      </div>}
       <div>
         <label className="label" htmlFor="dname">
           Navn
@@ -267,17 +270,18 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
           <input id="durl" className="input" type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
           <RecipeImportButton
             url={url}
+            label="⭐ Hent navnet og lagre som favoritt"
+            doneText={(r) => `«${r.name}» fra ${r.source} lagres som favoritt (bare navn og lenke).`}
             onImported={async (r) => {
               setKind("recipe");
               setName(r.name);
               setUrl(r.url);
-              if (r.servings) setServings(r.servings);
-              if (r.minutes) setMinutes(String(r.minutes));
-              setIngredients(await recipeDraftsWithProducts(r));
+              setLinkOnly(true);
+              setIngredients([]);
             }}
           />
         </div>
-        <div>
+        {!linkOnly && <div>
           <label className="label" htmlFor="dservings">
             Porsjoner
           </label>
@@ -290,9 +294,22 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
             value={servings}
             onChange={(e) => setServings(Number(e.target.value))}
           />
-        </div>
+        </div>}
       </div>
-      <div className="w-36">
+      {linkOnly && (
+        <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+          <p className="font-medium text-amber-900">⭐ Favoritt fra lenke</p>
+          <p className="text-amber-900/80">
+            Vi lagrer bare navnet, lenken, kategorien og stjernene deres – ikke oppskriften. Ingrediensene hentes fra
+            siden hver gang dere bruker retten på en dag.
+          </p>
+          {isHttpUrl(url) && <RecipeLinkCard url={url.trim()} />}
+          <button type="button" className="text-sm text-amber-900 underline" onClick={() => setLinkOnly(false)}>
+            Skriv inn egen oppskrift i stedet
+          </button>
+        </div>
+      )}
+      {!linkOnly && <div className="w-36">
         <label className="label" htmlFor="dminutes">
           Tid (minutter)
         </label>
@@ -307,7 +324,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
           value={minutes}
           onChange={(e) => setMinutes(e.target.value)}
         />
-      </div>
+      </div>}
       <div>
         <span className="label">Kategori</span>
         <div className="flex flex-wrap gap-1.5">
@@ -330,10 +347,11 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
         </div>
         {!category && guessed && <p className="mt-1 text-xs text-stone-500">Foreslått ut fra navnet. Trykk for å velge en annen.</p>}
       </div>
-      <div>
+      {!linkOnly && <div>
         <span className="label">Bilde</span>
         <DishImageInput familyId={family.id} value={imageUrl} onChange={setImageUrl} recipeUrl={url} />
-      </div>
+      </div>}
+      {!linkOnly && <>
       <div>
         <span className="label">{kind === "ready_meal" ? "Pakken og det du trenger i tillegg" : "Ingredienser"}</span>
         {kind === "ready_meal" && ingredients.length === 0 && (
@@ -341,6 +359,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
         )}
         <IngredientEditor value={ingredients} onChange={setIngredients} firstLabel={kind === "ready_meal" ? "Selve pakken" : undefined} />
       </div>
+      </>}
       <div>
         <label className="label" htmlFor="dnotes">
           Notat

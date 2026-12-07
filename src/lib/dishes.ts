@@ -56,6 +56,7 @@ export async function copyDishToFamily(dish: Dish, familyId: string, memberId: s
       tags: dish.tags,
       image_url: dish.image_url,
       minutes: dish.minutes,
+      link_only: dish.link_only,
       category: dish.category,
       copied_from: dish.id,
       created_by: memberId,
