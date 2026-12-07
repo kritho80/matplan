@@ -213,6 +213,19 @@ export async function loadWeekData(
   };
 }
 
+/** Billigste merkevare i dag via vår egen API-rute (fra nettleseren). */
+async function cheapestFromApi(ids: string[]): Promise<Record<string, Product>> {
+  if (typeof window === "undefined") return {};
+  const res = await fetch("/api/products/cheapest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids: [...new Set(ids)] }),
+  });
+  if (!res.ok) return {};
+  const json = (await res.json()) as { products?: Record<string, Product> };
+  return json.products ?? {};
+}
+
 /** Familiens valgte merkevarer, slått opp på den generelle varen. */
 export async function loadProductPrefs(
   familyId: string,
@@ -234,10 +247,19 @@ export async function syncWeek(
   memberId: string,
   diff: WeekDiff,
   supabase: SupabaseClient = getSupabase(),
+  pickCheapest: (ids: string[]) => Promise<Record<string, Product>> = cheapestFromApi,
 ) {
   if (diff.missing.length) {
+    // Generelle varer uten familievalg: billigste merke i dag (Kassalapp). Feiler det, står den generelle varen.
+    const open = diff.missing.filter((m) => !m.ing.pantry && m.ing.product_id && m.product_id === m.ing.product_id);
+    const cheapest = open.length
+      ? await pickCheapest(open.map((m) => m.ing.product_id!)).catch(() => ({}) as Record<string, Product>)
+      : {};
     const { error } = await supabase.from("shopping_items").insert(
-      diff.missing.map(({ ing, name, product_id }) => ({
+      diff.missing.map(({ ing, ...want }) => {
+        const c = !ing.pantry && ing.product_id && want.product_id === ing.product_id ? cheapest[ing.product_id] : undefined;
+        return c ? { ing, name: productLabel(c), product_id: c.id } : { ing, ...want };
+      }).map(({ ing, name, product_id }) => ({
         family_id: familyId,
         meal_entry_id: ing.meal_entry_id,
         meal_ingredient_id: ing.id,

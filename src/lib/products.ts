@@ -153,3 +153,49 @@ export async function loadVariants(genericId: string): Promise<Product[]> {
     .order("name");
   return (data as Product[]) ?? [];
 }
+
+/** Dagens pris fra Kassalapp (billigste butikk). Lagres aldri i databasen. */
+export type LivePrice = {
+  price: number;
+  unitPrice: number | null;
+  unitPriceUnit: string | null;
+  store: string | null;
+};
+
+const priceCache = new Map<string, { at: number; price: LivePrice | null }>();
+
+/** Henter dagens priser for EAN-ene (huskes i nettleseren i 30 minutter). */
+export async function fetchLivePrices(eans: string[]): Promise<{ prices: Record<string, LivePrice>; error?: string }> {
+  const prices: Record<string, LivePrice> = {};
+  const want: string[] = [];
+  for (const e of new Set(eans.filter(Boolean))) {
+    const hit = priceCache.get(e);
+    if (hit && Date.now() - hit.at < 30 * 60 * 1000) {
+      if (hit.price) prices[e] = hit.price;
+    } else want.push(e);
+  }
+  if (!want.length) return { prices };
+  try {
+    const res = await fetch("/api/products/prices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eans: want }),
+    });
+    const json = (await res.json()) as { prices?: Record<string, LivePrice>; error?: string };
+    if (!json.error) for (const e of want) priceCache.set(e, { at: Date.now(), price: json.prices?.[e] ?? null });
+    return { prices: { ...prices, ...(json.prices ?? {}) }, error: json.error };
+  } catch {
+    return { prices, error: "Prisene svarer ikke" };
+  }
+}
+
+export function formatKr(n: number) {
+  return `${n.toFixed(2).replace(".", ",")} kr`;
+}
+
+/** «21,90 kr · 12,51 kr/l · Kiwi» */
+export function priceText(p: LivePrice) {
+  return [formatKr(p.price), p.unitPrice ? `${formatKr(p.unitPrice)}/${p.unitPriceUnit ?? "enhet"}` : null, p.store]
+    .filter(Boolean)
+    .join(" · ");
+}

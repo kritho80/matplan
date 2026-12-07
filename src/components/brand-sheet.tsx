@@ -9,9 +9,12 @@ import {
   loadVariants,
   productLabel,
   productSubtitle,
+  fetchLivePrices,
+  priceText,
   saveExternalProduct,
   searchExternalProducts,
   type ExternalProduct,
+  type LivePrice,
 } from "@/lib/products";
 import { STORE_SEARCH } from "@/components/product-picker";
 import type { Product } from "@/lib/types";
@@ -62,6 +65,21 @@ export function BrandSheet({
     };
   }, [generic, storeQ]);
 
+  // Dagens priser for merkevarene (hentes live fra Kassalapp, lagres ikke)
+  const [prices, setPrices] = useState<Record<string, LivePrice>>({});
+  useEffect(() => {
+    if (!STORE_SEARCH || !variants?.length) return;
+    let alive = true;
+    fetchLivePrices(variants.map((v) => v.ean ?? "")).then((r) => alive && setPrices(r.prices));
+    return () => {
+      alive = false;
+    };
+  }, [variants]);
+  const priceOf = (p: Product) => (p.ean ? prices[p.ean] : undefined);
+  const cmp = (p: Product) => priceOf(p)?.unitPrice ?? priceOf(p)?.price ?? Infinity;
+  const priced = (variants ?? []).filter((v) => cmp(v) < Infinity).length;
+  const cheapestId = priced < 2 ? null : (variants ?? []).reduce<Product | null>((best, v) => (cmp(v) < (best ? cmp(best) : Infinity) ? v : best), null)?.id;
+
   async function pickStore(p: ExternalProduct) {
     if (!generic) return;
     setBusy(true);
@@ -88,7 +106,8 @@ export function BrandSheet({
     onClose();
   }
 
-  const options = generic ? [generic, ...(variants ?? [])] : [];
+  const sortedVariants = [...(variants ?? [])].sort((a, b) => cmp(a) - cmp(b));
+  const options = generic ? [generic, ...sortedVariants] : [];
   return (
     <Sheet open={!!generic} onClose={onClose} title={generic ? `Bytt ${generic.name.toLowerCase()}` : ""}>
       {generic && (
@@ -120,8 +139,15 @@ export function BrandSheet({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate">{isGeneric ? `${p.name} (hvilken som helst)` : productLabel(p)}</span>
                           <span className="block truncate text-xs text-stone-500">
-                            {isGeneric ? "Generell vare, uten merke" : productSubtitle(p)}
+                            {isGeneric
+                              ? "Generell vare, uten merke"
+                              : [productSubtitle(p), priceOf(p) ? priceText(priceOf(p)!) : null].filter(Boolean).join(" · ")}
                             {p.id === preferredId && " · Familiens valg"}
+                          </span>
+                          <span className="block">
+                            {p.id === cheapestId && (
+                              <span className="rounded-full bg-emerald-50 px-1.5 text-[11px] font-semibold text-emerald-700">Billigst nå</span>
+                            )}
                           </span>
                         </span>
                         {selected && <span className="text-brand-700">✓</span>}

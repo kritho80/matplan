@@ -11,6 +11,7 @@ import { matchGenericProducts } from "@/lib/match-products";
 import { itemCategory } from "@/lib/products";
 import { isStaple } from "@/lib/staples";
 import { fetchRecipe } from "@/lib/server/recipe-page";
+import { cheapestVariants } from "@/lib/server/cheapest";
 import { computeWeek, loadProductPrefs, loadWeekData, shoppingProduct, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
 import type { Dish, DishRating, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
 import { loadRatings, setRating, summarize } from "@/lib/ratings";
@@ -649,7 +650,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       if (s.state === "empty") return fail("Ingen middager med ingredienser denne uken.");
       if (!s.missing.length && !s.changed.length && !s.removed.length)
         return text({ week: isoWeek(monday), status: WEEK_STATE_LABEL[s.state].label, changes: 0 });
-      const err = await syncWeek(c.familyId, c.member.id, s, c.db);
+      const err = await syncWeek(c.familyId, c.member.id, s, c.db, (ids) => cheapestVariants(c.db, ids));
       if (err) return fail(err);
       // Endringer etter at uken var bestilt: ikke lenger «bestilt»
       if (data.ordered[ws])
