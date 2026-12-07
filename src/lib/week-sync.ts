@@ -13,7 +13,9 @@ import type {
  * meal_ingredient_id, og her ser vi hva som mangler, er endret eller er fjernet fra menyen.
  */
 
-export type WeekMeal = Pick<MealEntry, "id" | "date" | "title">;
+export type WeekMeal = Pick<MealEntry, "id" | "date" | "title"> & {
+  dish?: { category: string | null } | null;
+};
 
 export type WeekState =
   /** Ingen middager med varer */
@@ -128,7 +130,7 @@ export async function loadWeekData(familyId: string, from: string, to: string) {
   const supabase = getSupabase();
   const { data: mealsData } = await supabase
     .from("meal_entries")
-    .select("id,date,title")
+    .select("id,date,title,dish:dishes(category)")
     .eq("family_id", familyId)
     .eq("meal_type", "dinner")
     .gte("date", from)

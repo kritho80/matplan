@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
-import { computeWeek } from "@/lib/week-sync";
+import { computeWeek, type WeekMeal } from "@/lib/week-sync";
+import { dishEmoji } from "@/lib/dish-categories";
 import {
   WEEKDAYS,
   addDays,
@@ -14,12 +15,9 @@ import {
   toISO,
   weekRangeLabel,
 } from "@/lib/dates";
-import type { MealEntry } from "@/lib/types";
 
 const WEEKS_BACK = 4;
 const WEEKS_AHEAD = 12;
-
-type WeekMeal = Pick<MealEntry, "id" | "date" | "title">;
 
 /** Ukeoversikt: ett panel per uke. Trykk på et panel for å se mandag–søndag. */
 export default function WeeksPage() {
@@ -188,7 +186,11 @@ export default function WeeksPage() {
                         className={`min-w-0 truncate ${d.meals.length ? "text-stone-800" : "text-stone-300"}`}
                       >
                         {d.meals.length
-                          ? d.meals.map((m) => m.title).join(", ")
+                          ? d.meals
+                              .map((m) =>
+                                `${dishEmoji(m.dish?.category, m.title) ?? ""} ${m.title}`.trim(),
+                              )
+                              .join(", ")
                           : "–"}
                       </span>
                     </li>
