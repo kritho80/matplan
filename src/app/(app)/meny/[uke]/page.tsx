@@ -10,7 +10,7 @@ import { MealSheet } from "@/components/meal-sheet";
 import { Sheet } from "@/components/sheet";
 import { dishEmoji } from "@/lib/dish-categories";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
-import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
+import { AiPlanButton, dayPrompt, weekPrompt } from "@/components/ai-plan";
 import { computeWeek } from "@/lib/week-sync";
 import {
   WEEKDAYS,
@@ -335,12 +335,21 @@ function WeekPageInner() {
                 />
               )}
               {day.meals.length === 0 && day.suggestions.length === 0 && (
-                <button
-                  className="w-full px-4 py-3 text-left text-stone-400 active:bg-stone-50"
-                  onClick={() => setEditing({ date: day.iso, meal: null })}
-                >
-                  + Legg til middag
-                </button>
+                <div className="flex items-center">
+                  <button
+                    className="min-h-11 flex-1 px-4 py-3 text-left text-stone-400 active:bg-stone-50"
+                    onClick={() => setEditing({ date: day.iso, meal: null })}
+                  >
+                    + Legg til middag
+                  </button>
+                  {!past && (
+                    <AiPlanButton
+                      prompt={dayPrompt(day.iso)}
+                      label="✨ Forslag fra AI"
+                      className="mr-2 min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-brand-700 active:bg-brand-50"
+                    />
+                  )}
+                </div>
               )}
             </li>
           );
