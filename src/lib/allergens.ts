@@ -64,3 +64,59 @@ export function allergyWords(entry: string): string[] {
 
 export const ALLERGY_DISCLAIMER =
   "Allergiene brukes til å finne retter dere mest sannsynlig kan spise. Matplan kan ikke garantere at en rett er trygg – sjekk alltid ingredienser og varedeklarasjon selv.";
+
+export type AllergyTerm = { word: string; label: string; who: string };
+
+/** Ord å se etter for alle allergiene i familien, med hvilket allergen og hvem det gjelder. */
+export function allergyTerms(
+  members: { display_name: string; allergies?: string[] | null }[],
+): AllergyTerm[] {
+  const out: AllergyTerm[] = [];
+  for (const m of members)
+    for (const entry of m.allergies ?? []) {
+      const id = allergenOf(entry);
+      const label = id ? ALLERGEN_LIST.find((a) => a.id === id)!.label : entry.trim();
+      for (const w of allergyWords(entry)) {
+        // «peanøtter» skal også treffe «peanøttsaus»
+        const word = w.length > 4 ? w.replace(/(ene|er|r)$/, "") : w;
+        if (word.length > 1) out.push({ word, label, who: m.display_name });
+      }
+    }
+  return out;
+}
+
+function termMatches(word: string, text: string) {
+  // korte ord («ost», «vin», «mel») må stå som eget ord, så «postei» eller «melk» ikke treffer
+  return word.length <= 4
+    ? new RegExp(`(^|[^\\p{L}])${word}(e|er|en|ene)?($|[^\\p{L}])`, "u").test(text)
+    : text.includes(word);
+}
+
+/**
+ * Hvilke av familiens allergier en tekst (ingrediens, vare eller rett) kan kollidere med,
+ * ut fra ordene og ev. produktets allergenliste. Tom liste = ingen treff.
+ */
+export function allergyHits(
+  text: string,
+  terms: AllergyTerm[],
+  productAllergens: string[] = [],
+): { label: string; who: string[] }[] {
+  if (!terms.length) return [];
+  const t = text.toLowerCase();
+  const pa = productAllergens.map((a) => a.toLowerCase());
+  const hits = new Map<string, Set<string>>();
+  for (const term of terms) {
+    if (pa.some((p) => p.startsWith(term.word)) || termMatches(term.word, t)) {
+      if (!hits.has(term.label)) hits.set(term.label, new Set());
+      hits.get(term.label)!.add(term.who);
+    }
+  }
+  return [...hits].map(([label, who]) => ({ label, who: [...who] }));
+}
+
+/** Kort tekst til title/aria: «Kan inneholde melk (Ola)». */
+export function allergyTitle(hits: { label: string; who: string[] }[]) {
+  return hits.length
+    ? `Kan inneholde ${hits.map((h) => `${h.label.toLowerCase()} (${h.who.join(", ")})`).join(", ")}`
+    : undefined;
+}

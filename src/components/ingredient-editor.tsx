@@ -8,6 +8,7 @@ import type { Product } from "@/lib/types";
 import { ProductForm } from "@/components/product-form";
 import { ProductThumb } from "@/components/product-thumb";
 import { ProductPicker } from "@/components/product-picker";
+import { useAllergyCheck } from "@/components/allergy-name";
 
 /**
  * Ingredienslinjer for en rett. Hver linje kan knyttes til et produkt i det felles produktregisteret.
@@ -25,6 +26,7 @@ export function IngredientEditor({
   /** Er linjen en av husstandens basisvarer? Viser da en liten «Basis»-etikett. */
   isBasis?: (row: IngredientDraft) => boolean;
 }) {
+  const allergyCheck = useAllergyCheck();
   const [picking, setPicking] = useState(false);
   const [newProductName, setNewProductName] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
@@ -122,11 +124,17 @@ export function IngredientEditor({
                       onClick={() => setEditing(i)}
                       title="Vis eller endre produktet"
                     >
-                      <span className="block truncate">{row.name}</span>
+                      <span
+                        className={`block truncate ${allergyCheck(row.name, row.product?.allergens).bold ? "font-bold" : ""}`}
+                        title={allergyCheck(row.name, row.product?.allergens).title}
+                      >
+                        {row.name}
+                      </span>
                     </button>
                   ) : (
                     <input
-                      className="w-full rounded-lg px-1 py-1 outline-none focus:bg-stone-50"
+                      className={`w-full rounded-lg px-1 py-1 outline-none focus:bg-stone-50 ${allergyCheck(row.name).bold ? "font-bold" : ""}`}
+                      title={allergyCheck(row.name).title}
                       placeholder={i === 0 && firstLabel ? firstLabel : "Ingrediens"}
                       value={row.name}
                       onChange={(e) => update(i, { name: e.target.value })}

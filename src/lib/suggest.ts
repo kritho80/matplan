@@ -1,5 +1,5 @@
 import { addDays, fromISO, toISO } from "@/lib/dates";
-import { allergyWords } from "@/lib/allergens";
+import { allergyHits, allergyTerms, type AllergyTerm } from "@/lib/allergens";
 import { fixedDays } from "@/lib/planning-notes";
 import { formatAvg, summarize } from "@/lib/ratings";
 import type { DishRating } from "@/lib/types";
@@ -42,20 +42,12 @@ function dishText(d: Dish) {
 }
 
 /** Allergener i retten (fra produktene) pluss navn på ingredienser. */
-function hasAllergy(d: Dish, allergies: string[]) {
-  if (!allergies.length) return false;
-  const text = dishText(d);
-  const productAllergens = (d.dish_ingredients ?? [])
-    .flatMap((i) => i.product?.allergens ?? [])
-    .map((a) => a.toLowerCase());
-  return allergies.some(
-    (a) =>
-      productAllergens.some((p) => p.startsWith(a)) ||
-      // korte ord («ost», «vin», «mel») må stå som eget ord, så «postei» eller «melk» ikke treffer
-      (a.length <= 4
-        ? new RegExp(`(^|[^\\p{L}])${a}(e|er|en|ene)?($|[^\\p{L}])`, "u").test(text)
-        : text.includes(a)),
+function hasAllergy(d: Dish, terms: AllergyTerm[]) {
+  if (!terms.length) return false;
+  const productAllergens = (d.dish_ingredients ?? []).flatMap(
+    (i) => i.product?.allergens ?? [],
   );
+  return allergyHits(dishText(d), terms, productAllergens).length > 0;
 }
 
 /**
@@ -108,16 +100,8 @@ export function suggestDishes({
       )
       .filter(Boolean),
   );
-  // De 14 allergenene utvides til vanlige ingredienser («melk» → fløte, ost …), og
-  // «peanøtter» skal også treffe «peanøttsaus»
-  const allergies = [
-    ...new Set(
-      members
-        .flatMap((m) => m.allergies ?? [])
-        .flatMap(allergyWords)
-        .map((a) => (a.length > 4 ? a.replace(/(ene|er|r)$/, "") : a)),
-    ),
-  ];
+  // De 14 allergenene utvides til vanlige ingredienser («melk» → fløte, ost …)
+  const allergies = allergyTerms(members);
   const dislikes = words(members.flatMap((m) => m.dislikes ?? []));
   const likes = words(members.flatMap((m) => m.likes ?? []));
 

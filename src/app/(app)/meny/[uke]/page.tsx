@@ -285,6 +285,14 @@ function WeekPageInner() {
                   className={`text-sm font-semibold ${past ? "text-stone-400" : "text-stone-700"}`}
                 >
                   {day.name}{" "}
+                  {day.meals
+                    .map((m) => dishEmoji(m.dish?.category, m.title))
+                    .filter(Boolean)
+                    .map((e, i) => (
+                      <span key={i} className="ml-0.5" aria-hidden>
+                        {e}{" "}
+                      </span>
+                    ))}
                   {isToday && <span className="text-brand-700">· i dag</span>}
                 </span>
                 <span className="text-xs text-stone-400">
@@ -305,11 +313,6 @@ function WeekPageInner() {
                   <span
                     className={`min-w-0 flex-1 text-base font-medium ${past ? "text-stone-500" : ""}`}
                   >
-                    {dishEmoji(meal.dish?.category, meal.title) && (
-                      <span className="mr-1.5" aria-hidden>
-                        {dishEmoji(meal.dish?.category, meal.title)}
-                      </span>
-                    )}
                     {meal.title}
                     {meal.recipe_url && !meal.dish_id && (
                       <span className="block truncate text-xs font-normal text-stone-400">

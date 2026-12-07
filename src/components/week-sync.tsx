@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
+import { useAllergyCheck } from "@/components/allergy-name";
 import { WEEKDAYS, fromISO } from "@/lib/dates";
 import {
   WEEK_STATE_LABEL,
@@ -293,6 +294,7 @@ function DiffList({
     note?: string;
   }[];
 }) {
+  const allergyCheck = useAllergyCheck();
   return (
     <section>
       <h3 className="mb-1 font-semibold">{title}</h3>
@@ -303,7 +305,12 @@ function DiffList({
             className="flex items-baseline justify-between gap-3 px-4 py-2"
           >
             <span className="min-w-0">
-              {r.name}
+              <span
+                className={allergyCheck(r.name).bold ? "font-bold" : undefined}
+                title={allergyCheck(r.name).title}
+              >
+                {r.name}
+              </span>
               {r.quantity && (
                 <span className="text-stone-500"> · {r.quantity}</span>
               )}

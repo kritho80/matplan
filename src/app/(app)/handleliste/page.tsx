@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
+import { useAllergyCheck } from "@/components/allergy-name";
 import { PageHeader } from "@/components/page-header";
 import { formatCount, parseCount, parseItemLine } from "@/lib/items";
 import {
@@ -744,6 +745,7 @@ function ItemRow({
   counter?: Counter | null;
 }) {
   const isDone = item.status !== "needed";
+  const allergy = useAllergyCheck()(item.name, product?.allergens);
   // Antall som telles vises ved + / − i stedet for foran navnet
   const counted = !isDone && onCount ? (counter ?? null) : null;
   const showQuantityText = !summary && item.quantity && !counted;
@@ -772,7 +774,12 @@ function ItemRow({
           <div
             className={`break-words ${isDone ? "text-stone-400 line-through" : ""}`}
           >
-            {item.name}
+            <span
+              className={allergy.bold ? "font-bold" : undefined}
+              title={allergy.title}
+            >
+              {item.name}
+            </span>
             {(summary?.amount || showQuantityText) && (
               <span className="text-stone-500">
                 {" "}

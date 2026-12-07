@@ -7,6 +7,7 @@ import { useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
+import { useAllergyCheck } from "@/components/allergy-name";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { ProductThumb } from "@/components/product-thumb";
 import { DishImageInput } from "@/components/dish-image-input";
@@ -75,6 +76,7 @@ function SharedDishView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ingr = dish.dish_ingredients ?? [];
+  const allergyCheck = useAllergyCheck();
 
   async function copy() {
     setBusy(true);
@@ -109,7 +111,12 @@ function SharedDishView({
               {i.product && <ProductThumb product={i.product} size={28} />}
               <span className="min-w-0 flex-1">
                 {i.quantity && <span className="text-stone-500">{i.quantity}{i.product ? " ×" : ""} </span>}
-                {i.name}
+                <span
+                  className={allergyCheck(i.name, i.product?.allergens).bold ? "font-bold" : undefined}
+                  title={allergyCheck(i.name, i.product?.allergens).title}
+                >
+                  {i.name}
+                </span>
               </span>
               {i.pantry && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">Har vanligvis</span>}
             </li>
