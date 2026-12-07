@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Sheet } from "@/components/sheet";
 import { ProductForm } from "@/components/product-form";
 import { ProductThumb } from "@/components/product-thumb";
+import { FavoriteStar, useFavorites } from "@/components/favorites-sheet";
 import { loadVariants, productLabel, productSubtitle } from "@/lib/products";
 import type { Product } from "@/lib/types";
 
@@ -31,6 +32,7 @@ export function BrandSheet({
   const [remember, setRemember] = useState(true);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { isFavorite, toggle } = useFavorites();
 
   useEffect(() => {
     if (!generic) return;
@@ -69,11 +71,11 @@ export function BrandSheet({
                   const isGeneric = p.id === generic.id;
                   const selected = current?.id === p.id;
                   return (
-                    <li key={p.id}>
+                    <li key={p.id} className="flex items-center">
                       <button
                         type="button"
                         disabled={busy}
-                        className={`flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-stone-50 ${selected ? "bg-brand-50" : ""}`}
+                        className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left active:bg-stone-50 ${selected ? "bg-brand-50" : ""}`}
                         onClick={() => choose(p)}
                       >
                         <ProductThumb product={p} size={36} />
@@ -86,6 +88,9 @@ export function BrandSheet({
                         </span>
                         {selected && <span className="text-brand-700">✓</span>}
                       </button>
+                      {!isGeneric && (
+                        <FavoriteStar on={isFavorite(p.id)} onToggle={() => toggle(p, !isFavorite(p.id))} label={productLabel(p)} />
+                      )}
                     </li>
                   );
                 })}

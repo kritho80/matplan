@@ -5,6 +5,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { useAllergyCheck } from "@/components/allergy-name";
 import { BrandSheet } from "@/components/brand-sheet";
+import { FavoritesSheet, useFavorites } from "@/components/favorites-sheet";
 import { genericIdOf, setProductPref, switchItems } from "@/lib/product-prefs";
 import { loadProductPrefs, type ProductPrefs } from "@/lib/week-sync";
 import { PageHeader } from "@/components/page-header";
@@ -78,6 +79,8 @@ export default function ShoppingListPage() {
   const [prefs, setPrefs] = useState<ProductPrefs>({});
   const [variants, setVariants] = useState<Record<string, string[]>>({});
   const [brandItem, setBrandItem] = useState<Row | null>(null);
+  const { isFavorite, toggle: toggleFavorite } = useFavorites();
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const reloadPrefs = useCallback(async () => {
     setPrefs(await loadProductPrefs(family.id));
   }, [family.id]);
@@ -299,11 +302,11 @@ export default function ShoppingListPage() {
     const last = extras[extras.length - 1];
     if (last) await removeItem(last);
   }
-  async function addProduct(picked: Product) {
+  async function addProduct(picked: Product, fixedQuantity?: string) {
     // Generell vare med fast merkevare i familien: legg inn merkevaren
     const p = (picked.kind === "generic" && prefs[picked.id]) || picked;
-    const quantity = typed?.quantity ?? "1";
-    setText("");
+    const quantity = fixedQuantity ?? typed?.quantity ?? "1";
+    if (!fixedQuantity) setText("");
     setNewProductName(null);
     setProducts((prev) => ({ ...prev, [p.id]: p }));
     const { data } = await getSupabase()
@@ -330,6 +333,14 @@ export default function ShoppingListPage() {
   /** «Bytt» når det finnes merkevarer for varen, ellers «+ Merke» for generelle varer. */
   function brandProps(item: ShoppingItem, rowMembers: ShoppingItem[]) {
     const p = item.product_id ? products[item.product_id] : undefined;
+    const fav =
+      p && item.status === "needed"
+        ? { favorite: isFavorite(p.id), onFavorite: () => toggleFavorite(p, !isFavorite(p.id)) }
+        : {};
+    return { ...fav, ...brandOnly(item, rowMembers, p) };
+  }
+
+  function brandOnly(item: ShoppingItem, rowMembers: ShoppingItem[], p: Product | undefined) {
     const gid = genericIdOf(p);
     if (!gid || item.status !== "needed") return {};
     const count = variants[gid]?.length ?? 0;
@@ -550,6 +561,18 @@ export default function ShoppingListPage() {
           </div>
         )
       )}
+
+      <div className="mx-4 mt-3">
+        <button type="button" className="btn-secondary w-full" onClick={() => setFavoritesOpen(true)}>
+          ⭐ Favoritter
+        </button>
+      </div>
+      <FavoritesSheet
+        open={favoritesOpen}
+        onClose={() => setFavoritesOpen(false)}
+        inList={new Set(items.filter((i) => i.status === "needed" && i.product_id).map((i) => i.product_id!))}
+        onAdd={(p) => addProduct(p, "1")}
+      />
 
       <div className="mx-4 mt-3 grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium">
         {(["all", "store", "meal"] as const).map((g) => (
@@ -846,7 +869,11 @@ function ItemRow({
   counter,
   brandLabel,
   onBrand,
+  favorite,
+  onFavorite,
 }: {
+  favorite?: boolean;
+  onFavorite?: () => void;
   brandLabel?: string;
   onBrand?: () => void;
   item: ShoppingItem;
@@ -920,6 +947,21 @@ function ItemRow({
             )}
             {product && productSubtitle(product) && (
               <span>{productSubtitle(product)}</span>
+            )}
+            {onFavorite && (
+              <button
+                type="button"
+                className={`-my-1 px-1 py-1 text-sm ${favorite ? "text-amber-500" : "text-stone-300"}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFavorite();
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+                aria-pressed={favorite}
+                aria-label={favorite ? `Fjern ${item.name} fra favoritter` : `Legg ${item.name} til favoritter`}
+              >
+                {favorite ? "★" : "☆"}
+              </button>
             )}
             {onBrand && (
               <button
