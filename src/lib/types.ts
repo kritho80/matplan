@@ -133,6 +133,8 @@ export type Product = {
   kind: ProductKind;
   /** Med i den globale standardlisten for basisvarer. */
   staple_default: boolean;
+  /** Merkevare: den generelle varen den er en variant av (f.eks. «Lettmelk»). */
+  generic_id: string | null;
   external_id: string | null;
   created_by: string | null;
   created_at: string;

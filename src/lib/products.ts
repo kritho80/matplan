@@ -23,7 +23,7 @@ export const ALLERGENS = [
 export const UNITS: ProductUnit[] = ["g", "kg", "ml", "cl", "dl", "l", "stk"];
 
 /** Produkt fra et eksternt register (f.eks. Kassalapp) som ennå ikke er lagret hos oss. */
-export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at" | "kind" | "staple_default"> & { price?: number | null; store?: string | null };
+export type ExternalProduct = Omit<Product, "id" | "created_by" | "created_at" | "updated_at" | "kind" | "staple_default" | "generic_id"> & { price?: number | null; store?: string | null };
 
 export function formatSize(p: Pick<Product, "amount" | "unit">) {
   if (!p.amount || !p.unit) return null;
@@ -115,4 +115,29 @@ export function itemCategory(name: string, product?: Pick<Product, "category"> |
 
 export function categoryLabel(category: string | null | undefined) {
   return isCategoryId(category) ? CATEGORY_BY_ID[category].label : category || null;
+}
+
+/** Søk bare blant generelle varer (brukes når en merkevare kobles til en generell vare). */
+export async function searchGenericProducts(q: string, limit = 6): Promise<Product[]> {
+  const safe = q.trim().replace(/[%_,().]/g, "");
+  if (safe.length < 2) return [];
+  const { data } = await getSupabase()
+    .from("products")
+    .select("*")
+    .eq("kind", "generic")
+    .ilike("name", `%${safe}%`)
+    .order("name")
+    .limit(limit);
+  return (data as Product[]) ?? [];
+}
+
+/** Merkevarer som er koblet til en generell vare. */
+export async function loadVariants(genericId: string): Promise<Product[]> {
+  const { data } = await getSupabase()
+    .from("products")
+    .select("*")
+    .eq("generic_id", genericId)
+    .order("brand")
+    .order("name");
+  return (data as Product[]) ?? [];
 }

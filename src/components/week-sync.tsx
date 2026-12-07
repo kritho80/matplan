@@ -11,6 +11,7 @@ import {
   loadWeekData,
   setWeekOrdered,
   syncWeek,
+  type ProductPrefs,
   type WeekMeal,
   type WeekSync,
 } from "@/lib/week-sync";
@@ -24,6 +25,7 @@ export function useWeekData(from: string, to: string) {
     ingredients: MealIngredient[];
     items: ShoppingItem[];
     ordered: Record<string, string>;
+    prefs: ProductPrefs;
   } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -63,6 +65,11 @@ export function useWeekData(from: string, to: string) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "week_status", filter },
+        soon,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "family_product_prefs", filter },
         soon,
       )
       // Slettinger kan ikke filtreres på familie
@@ -223,9 +230,9 @@ export function WeekSyncPanel({
           {sync.missing.length > 0 && (
             <DiffList
               title="Mangler i handlelisten"
-              rows={sync.missing.map(({ ing, meal }) => ({
+              rows={sync.missing.map(({ ing, meal, name }) => ({
                 key: ing.id,
-                name: ing.name,
+                name,
                 quantity: ing.quantity,
                 meal,
               }))}

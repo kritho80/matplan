@@ -9,6 +9,7 @@ import { MemberSheet } from "@/components/member-sheet";
 import { SetPin } from "@/components/set-pin";
 import { QRCodeSVG } from "qrcode.react";
 import { StaplesEditor } from "@/components/staples-editor";
+import { ProductPrefsEditor } from "@/components/product-prefs-editor";
 import { planningNotes } from "@/lib/planning-notes";
 import { Connections } from "@/components/connections";
 import { FavoritesTab, HistoryTab } from "@/components/family-history";
@@ -298,6 +299,11 @@ function FamilyPageInner() {
         <section>
           <h2 className="mb-2 font-semibold">Basisvarer</h2>
           <StaplesEditor />
+        </section>
+
+        <section id="varer">
+          <h2 className="mb-2 font-semibold">Våre merkevarer</h2>
+          <ProductPrefsEditor />
         </section>
 
         <section id="tilkoblinger">

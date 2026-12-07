@@ -1,12 +1,27 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
-import { itemCategory } from "@/lib/products";
+import { itemCategory, productLabel } from "@/lib/products";
 import type {
   ItemStatus,
   MealEntry,
   MealIngredient,
+  Product,
   ShoppingItem,
 } from "@/lib/types";
+
+/** Familiens faste merkevare per generell vare (generic_id → produkt). */
+export type ProductPrefs = Record<string, Product>;
+
+/** Varen ingrediensen blir i handlelisten: familiens merkevare hvis den er valgt, ellers ingrediensen. */
+export function shoppingProduct(
+  ing: Pick<MealIngredient, "name" | "product_id">,
+  prefs: ProductPrefs = {},
+) {
+  const pref = ing.product_id ? prefs[ing.product_id] : undefined;
+  return pref
+    ? { name: productLabel(pref), product_id: pref.id, product: pref }
+    : { name: ing.name, product_id: ing.product_id ?? null, product: null };
+}
 
 /**
  * En ukes meny mot handlelisten.
@@ -33,7 +48,13 @@ export type WeekState =
   | "done";
 
 export type WeekDiff = {
-  missing: { ing: MealIngredient; meal?: WeekMeal }[];
+  missing: {
+    ing: MealIngredient;
+    meal?: WeekMeal;
+    /** Navn og produkt varen får i handlelisten (familiens merkevare hvis valgt) */
+    name: string;
+    product_id: string | null;
+  }[];
   changed: {
     ing: MealIngredient;
     item: ShoppingItem;
@@ -61,6 +82,7 @@ export function computeWeek(
   ingredients: MealIngredient[],
   items: ShoppingItem[],
   orderedAt: string | null = null,
+  prefs: ProductPrefs = {},
 ): WeekSync {
   const mealById = new Map(meals.map((m) => [m.id, m]));
   const mealIds = new Set(meals.map((m) => m.id));
@@ -80,16 +102,24 @@ export function computeWeek(
   for (const ing of ings) {
     const meal = mealById.get(ing.meal_entry_id);
     const item = byIng.get(ing.id);
+    const want = shoppingProduct(ing, prefs);
     if (!item) {
-      diff.missing.push({ ing, meal });
+      diff.missing.push({ ing, meal, name: want.name, product_id: want.product_id });
       continue;
     }
     const patch: Partial<ShoppingItem> = {};
-    if (item.name !== ing.name) patch.name = ing.name;
+    // Byttet til en merkevare av samme generelle vare i handlelisten: la den stå
+    const swapped =
+      !!ing.product_id &&
+      item.product_id !== want.product_id &&
+      item.product?.generic_id === ing.product_id;
+    if (!swapped) {
+      if (item.name !== want.name) patch.name = want.name;
+      if ((item.product_id ?? null) !== want.product_id)
+        patch.product_id = want.product_id;
+    }
     if ((item.quantity ?? null) !== (ing.quantity ?? null))
       patch.quantity = ing.quantity ?? null;
-    if ((item.product_id ?? null) !== (ing.product_id ?? null))
-      patch.product_id = ing.product_id ?? null;
     if (item.meal_entry_id !== ing.meal_entry_id)
       patch.meal_entry_id = ing.meal_entry_id;
     const status = statusFor(ing, item);
@@ -153,12 +183,14 @@ export async function loadWeekData(
     ordered_at: string | null;
   }[]) ?? [])
     if (r.ordered_at) ordered[r.week_start] = r.ordered_at;
+  const prefs = await loadProductPrefs(familyId, supabase);
   if (!meals.length)
     return {
       meals,
       ingredients: [] as MealIngredient[],
       items: [] as ShoppingItem[],
       ordered,
+      prefs,
     };
   const ids = meals.map((m) => m.id);
   const [{ data: ings }, { data: items }] = await Promise.all([
@@ -167,14 +199,33 @@ export async function loadWeekData(
       .select("*")
       .in("meal_entry_id", ids)
       .order("position"),
-    supabase.from("shopping_items").select("*").in("meal_entry_id", ids),
+    supabase
+      .from("shopping_items")
+      .select("*, product:products(id,generic_id)")
+      .in("meal_entry_id", ids),
   ]);
   return {
     meals,
     ingredients: (ings as MealIngredient[]) ?? [],
-    items: (items as ShoppingItem[]) ?? [],
+    items: (items as unknown as ShoppingItem[]) ?? [],
     ordered,
+    prefs,
   };
+}
+
+/** Familiens valgte merkevarer, slått opp på den generelle varen. */
+export async function loadProductPrefs(
+  familyId: string,
+  supabase: SupabaseClient = getSupabase(),
+): Promise<ProductPrefs> {
+  const { data } = await supabase
+    .from("family_product_prefs")
+    .select("generic_id, product:products!family_product_prefs_product_id_fkey(*)")
+    .eq("family_id", familyId);
+  const prefs: ProductPrefs = {};
+  for (const r of (data as unknown as { generic_id: string; product: Product | null }[]) ?? [])
+    if (r.product) prefs[r.generic_id] = r.product;
+  return prefs;
 }
 
 /** Legger uken i handlelisten: nye varer inn, endrede oppdateres, fjernede tas ut. */
@@ -186,13 +237,13 @@ export async function syncWeek(
 ) {
   if (diff.missing.length) {
     const { error } = await supabase.from("shopping_items").insert(
-      diff.missing.map(({ ing }) => ({
+      diff.missing.map(({ ing, name, product_id }) => ({
         family_id: familyId,
         meal_entry_id: ing.meal_entry_id,
         meal_ingredient_id: ing.id,
-        name: ing.name,
+        name,
         quantity: ing.quantity,
-        product_id: ing.product_id,
+        product_id,
         category: itemCategory(ing.name, null),
         status: (ing.pantry ? "have" : "needed") as ItemStatus,
         added_by: memberId,

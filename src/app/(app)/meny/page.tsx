@@ -206,6 +206,7 @@ export default function WeeksPage() {
                       data.ingredients,
                       data.items,
                       data.ordered[iso] ?? null,
+                      data.prefs,
                     )}
                     onDone={reload}
                   />

@@ -13,7 +13,13 @@ import {
 import type { Product } from "@/lib/types";
 import { ProductThumb } from "@/components/product-thumb";
 
-/** Søker i produktregisteret og i butikkene (Kassalapp) mens du skriver. */
+/**
+ * Butikksøk (Kassalapp) er slått av: Thomas valgte 2026-12-07 at merkevarer legges inn manuelt.
+ * Slås på igjen med NEXT_PUBLIC_STORE_SEARCH=true (krever KASSALAPP_API_KEY på serveren).
+ */
+const STORE_SEARCH = process.env.NEXT_PUBLIC_STORE_SEARCH === "true";
+
+/** Søker i produktregisteret (og ev. i butikkene) mens du skriver. */
 export function useProductSearch(q: string) {
   const [local, setLocal] = useState<Product[]>([]);
   const [external, setExternal] = useState<ExternalProduct[]>([]);
@@ -35,7 +41,10 @@ export function useProductSearch(q: string) {
         return;
       }
       setLoading(true);
-      const [l, e] = await Promise.all([searchProducts(term), searchExternalProducts(term, ctrl.signal)]);
+      const [l, e] = await Promise.all([
+        searchProducts(term),
+        STORE_SEARCH ? searchExternalProducts(term, ctrl.signal) : Promise.resolve({ products: [] as ExternalProduct[], enabled: true, error: undefined as string | undefined }),
+      ]);
       if (id !== seq.current) return;
       const known = new Set(l.map((p) => p.ean).filter(Boolean));
       setLocal(l);

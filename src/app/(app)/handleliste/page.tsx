@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { useAllergyCheck } from "@/components/allergy-name";
+import { BrandSheet } from "@/components/brand-sheet";
+import { genericIdOf, setProductPref, switchItems } from "@/lib/product-prefs";
+import { loadProductPrefs, type ProductPrefs } from "@/lib/week-sync";
 import { PageHeader } from "@/components/page-header";
 import { formatCount, parseCount, parseItemLine } from "@/lib/items";
 import {
@@ -70,6 +73,52 @@ export default function ShoppingListPage() {
   useEffect(() => {
     loadStaples(family.id).then(setStaples);
   }, [family.id]);
+
+  // Familiens faste merkevarer, og hvilke merkevarer som finnes for de generelle varene i listen
+  const [prefs, setPrefs] = useState<ProductPrefs>({});
+  const [variants, setVariants] = useState<Record<string, string[]>>({});
+  const [brandItem, setBrandItem] = useState<Row | null>(null);
+  const reloadPrefs = useCallback(async () => {
+    setPrefs(await loadProductPrefs(family.id));
+  }, [family.id]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    reloadPrefs();
+    const supabase = getSupabase();
+    const channel = supabase
+      .channel(`prefs:${family.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "family_product_prefs", filter: `family_id=eq.${family.id}` },
+        () => reloadPrefs(),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [family.id, reloadPrefs]);
+  const genericKey = useMemo(
+    () =>
+      [...new Set(Object.values(products).map(genericIdOf).filter((x): x is string => !!x))]
+        .sort()
+        .join(","),
+    [products],
+  );
+  const loadVariantIds = useCallback(async (key: string) => {
+    if (!key) return;
+    const { data } = await getSupabase()
+      .from("products")
+      .select("id,generic_id")
+      .in("generic_id", key.split(","));
+    const map: Record<string, string[]> = {};
+    for (const g of key.split(",")) map[g] = [];
+    for (const r of (data as { id: string; generic_id: string }[]) ?? []) map[r.generic_id].push(r.id);
+    setVariants(map);
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadVariantIds(genericKey);
+  }, [genericKey, loadVariantIds]);
 
   const membersById = useMemo(
     () => Object.fromEntries(members.map((m) => [m.id, m])),
@@ -250,7 +299,9 @@ export default function ShoppingListPage() {
     const last = extras[extras.length - 1];
     if (last) await removeItem(last);
   }
-  async function addProduct(p: Product) {
+  async function addProduct(picked: Product) {
+    // Generell vare med fast merkevare i familien: legg inn merkevaren
+    const p = (picked.kind === "generic" && prefs[picked.id]) || picked;
     const quantity = typed?.quantity ?? "1";
     setText("");
     setNewProductName(null);
@@ -267,6 +318,58 @@ export default function ShoppingListPage() {
       })
       .select("*");
     if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
+  }
+
+  /** Den generelle varen for en linje, hvis den har eller kan ha merkevarer. */
+  function genericOf(row: Row) {
+    const p = row.item.product_id ? products[row.item.product_id] : undefined;
+    const gid = genericIdOf(p);
+    return gid ? (products[gid] ?? null) : null;
+  }
+
+  /** «Bytt» når det finnes merkevarer for varen, ellers «+ Merke» for generelle varer. */
+  function brandProps(item: ShoppingItem, rowMembers: ShoppingItem[]) {
+    const p = item.product_id ? products[item.product_id] : undefined;
+    const gid = genericIdOf(p);
+    if (!gid || item.status !== "needed") return {};
+    const count = variants[gid]?.length ?? 0;
+    if (!count && p?.kind !== "generic") return {};
+    return {
+      brandLabel: count ? "Bytt" : "+ Merke",
+      onBrand: () =>
+        openBrand({ item, members: rowMembers, extras: [], summary: null, counter: null }),
+    };
+  }
+
+  async function openBrand(row: Row) {
+    const p = row.item.product_id ? products[row.item.product_id] : undefined;
+    const gid = genericIdOf(p);
+    if (gid && !products[gid]) await loadProducts([gid]);
+    setBrandItem(row);
+  }
+
+  async function chooseBrand(row: Row, generic: Product, chosen: Product, remember: boolean) {
+    setProducts((prev) => ({ ...prev, [chosen.id]: chosen }));
+    const err = remember
+      ? await setProductPref(family.id, me.id, generic, chosen)
+      : await switchItems(
+          row.members.filter((m) => m.product_id !== chosen.id).map((m) => m.id),
+          chosen,
+        );
+    if (remember && !err) {
+      // Varene på denne linjen byttes uansett (også de som er krysset av)
+      await switchItems(
+        row.members.filter((m) => m.product_id !== chosen.id).map((m) => m.id),
+        chosen,
+      );
+      reloadPrefs();
+    }
+    setVariants((prev) =>
+      chosen.id === generic.id || (prev[generic.id] ?? []).includes(chosen.id)
+        ? prev
+        : { ...prev, [generic.id]: [...(prev[generic.id] ?? []), chosen.id] },
+    );
+    load();
   }
 
   async function setStatus(item: ShoppingItem, status: ItemStatus) {
@@ -384,8 +487,18 @@ export default function ShoppingListPage() {
   // «Har / handlet» grupperes på samme måte som listen over
   const doneGroups = useMemo(() => groupItems(done), [groupItems, done]);
 
+  const brandGeneric = brandItem ? genericOf(brandItem) : null;
   return (
     <>
+      <BrandSheet
+        generic={brandGeneric}
+        current={brandItem?.item.product_id ? (products[brandItem.item.product_id] ?? null) : null}
+        preferredId={brandGeneric ? (prefs[brandGeneric.id]?.id ?? null) : null}
+        onClose={() => setBrandItem(null)}
+        onChoose={(p, remember) =>
+          brandItem && brandGeneric ? chooseBrand(brandItem, brandGeneric, p, remember) : undefined
+        }
+      />
       <PageHeader
         title="Handleliste"
         subtitle={
@@ -486,6 +599,7 @@ export default function ShoppingListPage() {
                         members.forEach((m) => setCategory(m, c))
                       }
                       basis={isStaple(staples, item)}
+                      {...brandProps(item, members)}
                       addedBy={
                         item.added_by ? membersById[item.added_by] : undefined
                       }
@@ -557,6 +671,7 @@ export default function ShoppingListPage() {
                                 : undefined
                             }
                             basis={isStaple(staples, item)}
+                            {...brandProps(item, members)}
                             addedBy={
                               item.added_by
                                 ? membersById[item.added_by]
@@ -729,7 +844,11 @@ function ItemRow({
   onCount,
   summary,
   counter,
+  brandLabel,
+  onBrand,
 }: {
+  brandLabel?: string;
+  onBrand?: () => void;
   item: ShoppingItem;
   meal?: MealInfo;
   product?: Product;
@@ -801,6 +920,19 @@ function ItemRow({
             )}
             {product && productSubtitle(product) && (
               <span>{productSubtitle(product)}</span>
+            )}
+            {onBrand && (
+              <button
+                type="button"
+                className="-my-1 rounded-full border border-stone-200 px-2 py-1 font-medium text-brand-700 active:bg-stone-50"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onBrand();
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                {brandLabel}
+              </button>
             )}
             {summary?.note ? (
               <span className="w-full text-stone-500">🍽 {summary.note}</span>

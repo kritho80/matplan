@@ -82,6 +82,7 @@ function WeekPageInner() {
             weekData.ingredients,
             weekData.items,
             weekData.ordered[from] ?? null,
+            weekData.prefs,
           )
         : null,
     [weekData, from],

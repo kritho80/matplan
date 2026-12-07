@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { GenericPicker } from "@/components/generic-picker";
 import { getSupabase } from "@/lib/supabase/client";
 import { ALLERGENS, UNITS } from "@/lib/products";
 import { STORE_CATEGORIES, guessCategory } from "@/lib/categories";
@@ -10,11 +11,14 @@ import type { Product, ProductUnit } from "@/lib/types";
 export function ProductForm({
   initialName = "",
   product,
+  generic: initialGeneric = null,
   onSaved,
   onCancel,
 }: {
   initialName?: string;
   product?: Product | null;
+  /** Ny merkevare av denne generelle varen (f.eks. fra «Velg merke» i handlelisten). */
+  generic?: Product | null;
   onSaved: (p: Product) => void;
   onCancel: () => void;
 }) {
@@ -29,6 +33,20 @@ export function ProductForm({
   const [allergens, setAllergens] = useState<string[]>(product?.allergens ?? []);
   const [ingredients, setIngredients] = useState(product?.ingredients ?? "");
   const [more, setMore] = useState(!!product);
+  const [generic, setGeneric] = useState<Product | null>(initialGeneric);
+  const [genericLoaded, setGenericLoaded] = useState(!product?.generic_id);
+  useEffect(() => {
+    if (!product?.generic_id) return;
+    getSupabase()
+      .from("products")
+      .select("*")
+      .eq("id", product.generic_id)
+      .maybeSingle()
+      .then(({ data }: { data: unknown }) => {
+        setGeneric((data as Product) ?? null);
+        setGenericLoaded(true);
+      });
+  }, [product?.generic_id]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,10 +71,14 @@ export function ProductForm({
     };
     // Uten merke, leverandør og strekkode er det en generell vare (f.eks. «Lettmelk»)
     const kind = row.brand || row.vendor || row.ean ? "branded" : "generic";
+    const withGeneric = {
+      ...row,
+      generic_id: kind === "branded" && genericLoaded ? (generic?.id ?? null) : (product?.generic_id ?? null),
+    };
     setBusy(true);
     setError(null);
     const supabase = getSupabase();
-    const q = product ? supabase.from("products").update(row).eq("id", product.id) : supabase.from("products").insert({ ...row, kind });
+    const q = product ? supabase.from("products").update(withGeneric).eq("id", product.id) : supabase.from("products").insert({ ...withGeneric, kind });
     const { data, error } = await q.select("*").single();
     setBusy(false);
     if (error?.code === "23505" && kind === "generic" && !product) {
@@ -109,6 +131,15 @@ export function ProductForm({
           </div>
         </div>
       </div>
+      {(brand.trim() || generic || product?.kind === "branded") && (
+        <div>
+          <span className="label">Variant av generell vare</span>
+          <GenericPicker value={generic} onChange={setGeneric} />
+          <p className="mt-1 text-xs text-stone-500">
+            Kobler merkevaren til f.eks. «Lettmelk», så den kan brukes i stedet når oppskrifter legges i handlelisten.
+          </p>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="pcat">
           Kategori

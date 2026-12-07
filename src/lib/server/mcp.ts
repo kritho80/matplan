@@ -11,7 +11,7 @@ import { matchGenericProducts } from "@/lib/match-products";
 import { itemCategory } from "@/lib/products";
 import { isStaple } from "@/lib/staples";
 import { fetchRecipe } from "@/lib/server/recipe-page";
-import { computeWeek, loadWeekData, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
+import { computeWeek, loadProductPrefs, loadWeekData, shoppingProduct, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
 import type { Dish, DishRating, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
 import { loadRatings, setRating, summarize } from "@/lib/ratings";
 
@@ -355,7 +355,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
         const we = toISO(addDays(m, 6));
         const wm = week.meals.filter((x) => x.date >= ws && x.date <= we);
         if (!wm.length) continue;
-        const s = computeWeek(wm, week.ingredients, week.items, week.ordered[ws] ?? null);
+        const s = computeWeek(wm, week.ingredients, week.items, week.ordered[ws] ?? null, week.prefs);
         weeks.push({
           week: isoWeek(m),
           week_start: ws,
@@ -601,15 +601,21 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const c = await ctx();
       if (typeof c === "string") return fail(c);
       const products = await matchProducts(c, items);
+      const prefs = await loadProductPrefs(c.familyId, c.db);
       const { error } = await c.db.from("shopping_items").insert(
         items.map((i) => {
-          const p = products.get(i.name.trim().toLowerCase());
+          // Familiens faste merkevare for den generelle varen, hvis den er valgt
+          const p = shoppingProduct(
+            { name: i.name.trim(), product_id: products.get(i.name.trim().toLowerCase())?.id ?? null },
+            prefs,
+          );
+          const prod = p.product ?? products.get(i.name.trim().toLowerCase());
           return {
             family_id: c.familyId,
-            name: i.name.trim(),
+            name: p.name,
             quantity: i.quantity?.trim() || null,
-            product_id: p?.id ?? null,
-            category: itemCategory(i.name, p),
+            product_id: p.product_id,
+            category: itemCategory(i.name, prod),
             status: "needed",
             added_by: c.member.id,
           };
@@ -639,7 +645,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const monday = startOfWeek(fromISO(date));
       const ws = toISO(monday);
       const data = await loadWeekData(c.familyId, ws, toISO(addDays(monday, 6)), c.db);
-      const s = computeWeek(data.meals, data.ingredients, data.items, data.ordered[ws] ?? null);
+      const s = computeWeek(data.meals, data.ingredients, data.items, data.ordered[ws] ?? null, data.prefs);
       if (s.state === "empty") return fail("Ingen middager med ingredienser denne uken.");
       if (!s.missing.length && !s.changed.length && !s.removed.length)
         return text({ week: isoWeek(monday), status: WEEK_STATE_LABEL[s.state].label, changes: 0 });
@@ -654,7 +660,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           .eq("week_start", ws);
       return text({
         week: isoWeek(monday),
-        added: s.missing.map((m) => m.ing.name),
+        added: s.missing.map((m) => m.name),
         updated: s.changed.map((m) => m.ing.name),
         removed: s.removed.map((m) => m.item.name),
       });
