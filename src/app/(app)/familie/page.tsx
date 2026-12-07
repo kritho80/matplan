@@ -11,6 +11,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { StaplesEditor } from "@/components/staples-editor";
 import { planningNotes } from "@/lib/planning-notes";
 import { Connections } from "@/components/connections";
+import { FavoritesTab, HistoryTab } from "@/components/family-history";
 import { ROLE_LABEL, type Member } from "@/lib/types";
 
 type Invite = { id: string; token: string; role: string; expires_at: string };
@@ -30,6 +31,9 @@ function FamilyPageInner() {
   const isNew = searchParams.get("ny") === "1";
   const newPin = searchParams.get("ny-pin") === "1";
   const [qrFor, setQrFor] = useState<string | null>(null);
+  const [tab, setTab] = useState<"familie" | "favoritter" | "historikk">(
+    searchParams.get("fane") === "favoritter" ? "favoritter" : searchParams.get("fane") === "historikk" ? "historikk" : "familie",
+  );
   useEffect(() => {
     if (newPin) document.getElementById("ny-pin")?.scrollIntoView({ block: "center" });
   }, [newPin]);
@@ -119,7 +123,39 @@ function FamilyPageInner() {
   return (
     <>
       <PageHeader title="Familie" subtitle={family.name} />
-      <div className="space-y-6 px-4 pt-4">
+      <div className="px-4 pt-3">
+        <div className="grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium" role="tablist">
+          {(
+            [
+              ["familie", "Familie"],
+              ["favoritter", "Favoritter"],
+              ["historikk", "Historikk"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              className={`min-h-10 rounded-lg ${tab === k ? "bg-white shadow-sm" : "text-stone-600"}`}
+              onClick={() => setTab(k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tab === "favoritter" && (
+        <div className="px-4 pt-4 pb-6">
+          <FavoritesTab />
+        </div>
+      )}
+      {tab === "historikk" && (
+        <div className="px-4 pt-4 pb-6">
+          <HistoryTab />
+        </div>
+      )}
+      <div className={`space-y-6 px-4 pt-4 ${tab === "familie" ? "" : "hidden"}`}>
         {isNew && (
           <div className="rounded-2xl bg-brand-50 p-4 text-sm text-brand-700">
             <strong>Familien er opprettet!</strong> Legg til allergier og preferanser, og inviter resten av familien med en lenke.
