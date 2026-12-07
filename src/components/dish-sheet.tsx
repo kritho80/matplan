@@ -11,7 +11,7 @@ import { IngredientEditor } from "@/components/ingredient-editor";
 import { ProductThumb } from "@/components/product-thumb";
 import { DishImageInput } from "@/components/dish-image-input";
 import { RecipeImportButton } from "@/components/recipe-import-button";
-import { recipeDrafts } from "@/lib/recipes";
+import { recipeDraftsWithProducts } from "@/lib/recipes";
 import { copyDishToFamily, toDraft, type IngredientDraft } from "@/lib/dishes";
 import { DISH_CATEGORIES, guessDishCategory, isDishCategory, type DishCategoryId } from "@/lib/dish-categories";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
@@ -273,7 +273,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
               setUrl(r.url);
               if (r.servings) setServings(r.servings);
               if (r.minutes) setMinutes(String(r.minutes));
-              setIngredients(recipeDrafts(r));
+              setIngredients(await recipeDraftsWithProducts(r));
             }}
           />
         </div>

@@ -5,7 +5,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { addDays, fromISO, isoWeek, startOfWeek, toISO } from "@/lib/dates";
 import { DISH_CATEGORIES } from "@/lib/dish-categories";
-import { parseItemLine } from "@/lib/items";
+import { parseRecipeLine } from "@/lib/items";
+import { matchGenericProducts } from "@/lib/match-products";
 import { itemCategory } from "@/lib/products";
 import { isStaple } from "@/lib/staples";
 import { fetchRecipe } from "@/lib/server/recipe-page";
@@ -136,18 +137,14 @@ async function loadStaples(ctx: Ctx): Promise<FamilyStaple[]> {
   return (data as FamilyStaple[]) ?? [];
 }
 
-/** Finn et generelt produkt med nøyaktig samme navn (f.eks. «Lettmelk»), så handlelisten kan regne pakker. */
-async function matchProducts(ctx: Ctx, names: string[]) {
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+/** Koble varenavn til generelle varer (f.eks. «Gul paprika» → Paprika), så handlelisten kan regne pakker. */
+async function matchProducts(ctx: Ctx, lines: { name: string; quantity?: string | null }[]) {
+  const matches = await matchGenericProducts(ctx.db, lines);
   const map = new Map<string, { id: string; category: string | null }>();
-  if (!unique.length) return map;
-  const { data } = await ctx.db
-    .from("products")
-    .select("id,name,category,kind")
-    .eq("kind", "generic")
-    .in("name", unique.flatMap((n) => [n, n.charAt(0).toUpperCase() + n.slice(1)]));
-  for (const p of (data as { id: string; name: string; category: string | null }[]) ?? [])
-    map.set(p.name.toLowerCase(), { id: p.id, category: p.category });
+  lines.forEach((l, i) => {
+    const p = matches[i];
+    if (p) map.set(l.name.trim().toLowerCase(), { id: p.id, category: p.category });
+  });
   return map;
 }
 
@@ -204,7 +201,7 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
 
   const products = await matchProducts(
     ctx,
-    lines.filter((l) => !l.product_id).map((l) => l.name),
+    lines.filter((l) => !l.product_id),
   );
 
   const payload = {
@@ -244,7 +241,7 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
   if (lines.length) {
     const { error } = await db.from("meal_ingredients").insert(
       lines.map((l, position) => {
-        const product_id = l.product_id ?? products.get(l.name.toLowerCase())?.id ?? null;
+        const product_id = l.product_id ?? products.get(l.name.trim().toLowerCase())?.id ?? null;
         return {
           family_id: familyId,
           meal_entry_id: mealId,
@@ -447,7 +444,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       return text({
         ...r,
         parsed_ingredients: r.ingredients
-          .map((line) => parseItemLine(line))
+          .map((line) => parseRecipeLine(line))
           .filter((p): p is { name: string; quantity: string | null } => !!p),
       });
     },
@@ -581,7 +578,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     async ({ items }) => {
       const c = await ctx();
       if (typeof c === "string") return fail(c);
-      const products = await matchProducts(c, items.map((i) => i.name));
+      const products = await matchProducts(c, items);
       const { error } = await c.db.from("shopping_items").insert(
         items.map((i) => {
           const p = products.get(i.name.trim().toLowerCase());

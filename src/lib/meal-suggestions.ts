@@ -1,6 +1,6 @@
 import { getSupabase } from "@/lib/supabase/client";
 import { isStaple, loadStaples } from "@/lib/staples";
-import { importRecipe, recipeDrafts } from "@/lib/recipes";
+import { importRecipe, recipeDraftsWithProducts } from "@/lib/recipes";
 import type { MealSuggestion } from "@/lib/types";
 
 type Line = { name: string; quantity: string | null; pantry?: boolean; product_id?: string | null };
@@ -36,7 +36,7 @@ export async function chooseSuggestion(
     if ("error" in r) note = `Fikk ikke hentet ingrediensene (${r.error}) – legg dem inn selv på middagen.`;
     else {
       servings = r.servings;
-      lines = recipeDrafts(r);
+      lines = await recipeDraftsWithProducts(r);
     }
   }
 

@@ -12,7 +12,7 @@ import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, addDays, fromISO, shortDate, toISO } from "@/lib/dates";
 import { RecipeImportButton } from "@/components/recipe-import-button";
-import { recipeDrafts } from "@/lib/recipes";
+import { recipeDraftsWithProducts } from "@/lib/recipes";
 import { suggestDishes, type NearbyMeal, type Suggestion } from "@/lib/suggest";
 import {
   DISH_KIND_LABEL,
@@ -592,9 +592,10 @@ function MealForm({
                 setRecipeUrl(r.url);
                 if (r.servings) setServings(r.servings);
                 setImportedMinutes(r.minutes);
+                const drafts = await recipeDraftsWithProducts(r);
                 setLines((prev) => [
                   ...prev.filter((l) => !l.fromImport),
-                  ...recipeDrafts(r).map((d) => ({ ...d, fromImport: true })),
+                  ...drafts.map((d) => ({ ...d, fromImport: true })),
                 ]);
                 if (!meal?.dish_id) {
                   setSaveToBank(true);
