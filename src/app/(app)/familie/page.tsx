@@ -7,6 +7,7 @@ import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { MemberSheet } from "@/components/member-sheet";
 import { SetPin } from "@/components/set-pin";
+import { QRCodeSVG } from "qrcode.react";
 import { StaplesEditor } from "@/components/staples-editor";
 import { ROLE_LABEL, type Member } from "@/lib/types";
 
@@ -23,7 +24,13 @@ export default function FamilyPage() {
 function FamilyPageInner() {
   const { family, members, me, isAdmin, isAdult, email, reload } = useFamily();
   const router = useRouter();
-  const isNew = useSearchParams().get("ny") === "1";
+  const searchParams = useSearchParams();
+  const isNew = searchParams.get("ny") === "1";
+  const newPin = searchParams.get("ny-pin") === "1";
+  const [qrFor, setQrFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (newPin) document.getElementById("ny-pin")?.scrollIntoView({ block: "center" });
+  }, [newPin]);
   const [editing, setEditing] = useState<Member | "new" | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [familyName, setFamilyName] = useState(family.name);
@@ -53,16 +60,22 @@ function FamilyPageInner() {
     reload();
   }
 
-  async function createInvite() {
+  function inviteUrl(inv: Invite) {
+    return `${location.origin}/bli-med/${inv.token}`;
+  }
+
+  async function createInvite(qr: boolean) {
+    if (qr && invites[0]) return setQrFor(invites[0].id);
     const { data } = await getSupabase().from("family_invites").insert({ family_id: family.id, created_by: me.user_id }).select("id,token,role,expires_at").single();
     if (data) {
       setInvites((prev) => [data as Invite, ...prev]);
-      share(data as Invite);
+      if (qr) setQrFor((data as Invite).id);
+      else share(data as Invite);
     }
   }
 
   async function share(inv: Invite) {
-    const url = `${location.origin}/bli-med/${inv.token}`;
+    const url = inviteUrl(inv);
     const text = `Bli med i ${family.name} på Matplan`;
     if (navigator.share) {
       try {
@@ -135,17 +148,26 @@ function FamilyPageInner() {
           <section>
             <h2 className="mb-1 font-semibold">Inviter</h2>
             <p className="mb-3 text-sm text-stone-500">
-              Send en lenke til de som skal ha tilgang. De logger inn med e-post og blir med i familien. Lenken varer i 14 dager.
+              Vis QR-koden til den som skal bli med, eller del lenken. De skanner, skriver e-post og velger PIN. Invitasjonen varer i 14 dager.
             </p>
-            <button className="btn-primary w-full" onClick={createInvite}>
-              Del invitasjonslenke
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn-primary" onClick={() => createInvite(true)}>
+                Vis QR-kode
+              </button>
+              <button className="btn-secondary" onClick={() => createInvite(false)}>
+                Del lenke
+              </button>
+            </div>
             {invites.length > 0 && (
               <ul className="card mt-3 divide-y divide-stone-100 text-sm">
                 {invites.map((inv) => (
-                  <li key={inv.id} className="flex items-center justify-between gap-2 px-4 py-2">
+                  <li key={inv.id} className="px-4 py-2">
+                    <div className="flex items-center justify-between gap-2">
                     <span className="text-stone-500">Gyldig til {new Date(inv.expires_at).toLocaleDateString("nb-NO")}</span>
                     <span className="flex gap-1">
+                      <button className="btn-ghost py-1 text-brand-700" onClick={() => setQrFor(qrFor === inv.id ? null : inv.id)}>
+                        QR
+                      </button>
                       <button className="btn-ghost py-1 text-brand-700" onClick={() => share(inv)}>
                         {copied === inv.id ? "Kopiert!" : "Del"}
                       </button>
@@ -153,6 +175,15 @@ function FamilyPageInner() {
                         Trekk tilbake
                       </button>
                     </span>
+                    </div>
+                    {qrFor === inv.id && (
+                      <div className="flex flex-col items-center gap-2 py-4">
+                        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
+                          <QRCodeSVG value={inviteUrl(inv)} size={220} marginSize={0} />
+                        </div>
+                        <p className="text-center text-xs text-stone-500">Skann med kameraet på mobilen for å bli med i {family.name}.</p>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -202,7 +233,9 @@ function FamilyPageInner() {
                 Logg ut
               </button>
             </div>
-            <SetPin />
+            <div id="ny-pin">
+              <SetPin initialOpen={newPin} />
+            </div>
           </div>
         </section>
       </div>

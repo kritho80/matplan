@@ -37,7 +37,9 @@ function PinLoginForm() {
   const next = safeNext(params.get("next"));
   const [email, setEmail] = useState("");
   const [pin, setPin] = useState("");
-  const [creating, setCreating] = useState(false);
+  const invited = next.startsWith("/bli-med/");
+  const [creating, setCreating] = useState(invited);
+  const [forgot, setForgot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,8 +66,18 @@ function PinLoginForm() {
     router.refresh();
   }
 
+  if (forgot) return <ForgotPin initialEmail={email} onBack={() => setForgot(false)} />;
+
   return (
     <form onSubmit={submit} className="space-y-4">
+      {invited && (
+        <div className="card p-4 text-sm text-stone-600">
+          <strong>Du er invitert til en familie!</strong>{" "}
+          {creating
+            ? "Skriv e-posten din og velg en PIN, så er du med."
+            : "Logg inn med e-post og PIN for å bli med."}
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="pin-email">
           E-post
@@ -104,6 +116,104 @@ function PinLoginForm() {
       </button>
       <button type="button" className="btn-ghost w-full" onClick={() => setCreating(!creating)}>
         {creating ? "Har du bruker? Logg inn" : "Ny bruker? Opprett med e-post og PIN"}
+      </button>
+      {!creating && (
+        <button type="button" className="btn-ghost w-full text-stone-500" onClick={() => setForgot(true)}>
+          Glemt PIN?
+        </button>
+      )}
+    </form>
+  );
+}
+
+/** Glemt PIN: e-post med lenke og kode. Etter innlogging velges ny PIN på Familie-siden. */
+function ForgotPin({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const router = useRouter();
+  const [email, setEmail] = useState(initialEmail);
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const after = "/familie?ny-pin=1";
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const { error } = await getSupabase().auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(after)}`,
+    });
+    setBusy(false);
+    if (error) setError(error.message.includes("rate limit") ? "Vent litt før du prøver igjen." : error.message);
+    else setSent(true);
+  }
+
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const { error } = await getSupabase().auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "recovery" });
+    setBusy(false);
+    if (error) setError("Koden stemmer ikke eller er utløpt.");
+    else {
+      router.replace(after);
+      router.refresh();
+    }
+  }
+
+  if (sent)
+    return (
+      <form onSubmit={verify} className="space-y-4">
+        <div className="card p-4 text-sm text-stone-600">
+          Har <strong>{email}</strong> en bruker, får du en e-post nå. Trykk på lenken, eller skriv inn koden her. Deretter velger du ny PIN.
+        </div>
+        <div>
+          <label className="label" htmlFor="reset-code">
+            Kode fra e-posten
+          </label>
+          <input
+            id="reset-code"
+            className="input text-center text-2xl tracking-[0.4em]"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={10}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+          />
+        </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <button className="btn-primary w-full" disabled={busy || code.length < 6}>
+          Fortsett
+        </button>
+        <button type="button" className="btn-ghost w-full" onClick={onBack}>
+          Tilbake til innlogging
+        </button>
+      </form>
+    );
+
+  return (
+    <form onSubmit={send} className="space-y-4">
+      <p className="text-sm text-stone-600">Skriv e-posten din, så sender vi en lenke og en kode for å velge ny PIN.</p>
+      <div>
+        <label className="label" htmlFor="reset-email">
+          E-post
+        </label>
+        <input
+          id="reset-email"
+          type="email"
+          required
+          autoComplete="email"
+          className="input"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <button className="btn-primary w-full" disabled={busy}>
+        {busy ? "Sender …" : "Send meg e-post"}
+      </button>
+      <button type="button" className="btn-ghost w-full" onClick={onBack}>
+        Tilbake til innlogging
       </button>
     </form>
   );
