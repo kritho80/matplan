@@ -14,10 +14,10 @@ import type { Product } from "@/lib/types";
 import { ProductThumb } from "@/components/product-thumb";
 
 /**
- * Butikksøk (Kassalapp) er slått av: Thomas valgte 2026-12-07 at merkevarer legges inn manuelt.
- * Slås på igjen med NEXT_PUBLIC_STORE_SEARCH=true (krever KASSALAPP_API_KEY på serveren).
+ * Butikksøk (Kassalapp) er på (Thomas 2026-12-07: bruk API-et så mye som mulig, privat bruk med hobbynøkkel).
+ * Slås av med NEXT_PUBLIC_STORE_SEARCH=false.
  */
-const STORE_SEARCH = process.env.NEXT_PUBLIC_STORE_SEARCH === "true";
+export const STORE_SEARCH = process.env.NEXT_PUBLIC_STORE_SEARCH !== "false";
 
 /** Søker i produktregisteret (og ev. i butikkene) mens du skriver. */
 export function useProductSearch(q: string) {

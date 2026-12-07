@@ -5,7 +5,15 @@ import { Sheet } from "@/components/sheet";
 import { ProductForm } from "@/components/product-form";
 import { ProductThumb } from "@/components/product-thumb";
 import { FavoriteStar, useFavorites } from "@/components/favorites-sheet";
-import { loadVariants, productLabel, productSubtitle } from "@/lib/products";
+import {
+  loadVariants,
+  productLabel,
+  productSubtitle,
+  saveExternalProduct,
+  searchExternalProducts,
+  type ExternalProduct,
+} from "@/lib/products";
+import { STORE_SEARCH } from "@/components/product-picker";
 import type { Product } from "@/lib/types";
 
 /**
@@ -33,6 +41,36 @@ export function BrandSheet({
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const { isFavorite, toggle } = useFavorites();
+  const [storeQ, setStoreQ] = useState("");
+  const [store, setStore] = useState<{ products: ExternalProduct[]; error?: string } | null>(null);
+  const [storeError, setStoreError] = useState<string | null>(null);
+
+  // Butikksøk på den generelle varens navn (eller det du skriver), så merkevaren kobles riktig
+  useEffect(() => {
+    if (!generic || !STORE_SEARCH) return;
+    const term = (storeQ || generic.name).trim();
+    let alive = true;
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      const res = await searchExternalProducts(term, ctrl.signal);
+      if (alive) setStore(res);
+    }, storeQ ? 450 : 0);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [generic, storeQ]);
+
+  async function pickStore(p: ExternalProduct) {
+    if (!generic) return;
+    setBusy(true);
+    setStoreError(null);
+    const res = await saveExternalProduct(p, generic.id);
+    setBusy(false);
+    if ("error" in res) return setStoreError(res.error);
+    await choose(res);
+  }
 
   useEffect(() => {
     if (!generic) return;
@@ -101,6 +139,50 @@ export function BrandSheet({
                 <input type="checkbox" className="h-5 w-5" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                 Husk valget for familien (også i oppskrifter som legges i handlelisten)
               </label>
+              )}
+              {STORE_SEARCH && (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold">Fra butikken</p>
+                  <input
+                    className="input"
+                    placeholder={`Søk, f.eks. tine ${generic.name.toLowerCase()}`}
+                    value={storeQ}
+                    onChange={(e) => setStoreQ(e.target.value)}
+                    aria-label="Søk i butikken"
+                  />
+                  {store === null ? (
+                    <p className="text-sm text-stone-500">Søker …</p>
+                  ) : store.error ? (
+                    <p className="text-sm text-amber-700">{store.error}</p>
+                  ) : (
+                    <ul className="card divide-y divide-stone-100">
+                      {store.products
+                        .filter((p) => !p.ean || !(variants ?? []).some((v) => v.ean === p.ean))
+                        .map((p) => (
+                          <li key={p.ean ?? p.external_id ?? p.name}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-stone-50 disabled:opacity-50"
+                              onClick={() => pickStore(p)}
+                            >
+                              <ProductThumb product={{ image_url: p.image_url, name: p.name }} size={36} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate">{productLabel(p)}</span>
+                                <span className="block truncate text-xs text-stone-500">
+                                  {[productSubtitle(p), p.price ? `${p.price.toFixed(2).replace(".", ",")} kr` : null, p.store]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      {!store.products.length && <li className="px-3 py-3 text-sm text-stone-500">Ingen treff i butikken.</li>}
+                    </ul>
+                  )}
+                  {storeError && <p className="text-sm text-red-600">{storeError}</p>}
+                </div>
               )}
               <button type="button" className="btn-secondary w-full" onClick={() => setAdding(true)}>
                 + Legg inn ny merkevare av {generic.name.toLowerCase()}

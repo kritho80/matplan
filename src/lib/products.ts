@@ -87,15 +87,27 @@ async function fetchExternal(
 }
 
 /** Lagrer et eksternt produkt i registeret, eller gjenbruker det som allerede finnes med samme EAN. */
-export async function saveExternalProduct(p: ExternalProduct): Promise<Product | { error: string }> {
+export async function saveExternalProduct(
+  p: ExternalProduct,
+  genericId: string | null = null,
+): Promise<Product | { error: string }> {
   const supabase = getSupabase();
   if (p.ean) {
     const { data } = await supabase.from("products").select("*").eq("ean", p.ean).maybeSingle();
-    if (data) return data as Product;
+    if (data) {
+      const found = data as Product;
+      // Koble til den generelle varen hvis den ikke er koblet (lov for den som la den inn og app-admin)
+      if (genericId && !found.generic_id) {
+        const { data: upd } = await supabase.from("products").update({ generic_id: genericId }).eq("id", found.id).select("*").maybeSingle();
+        if (upd) return upd as Product;
+      }
+      return found;
+    }
   }
-  const { price: _price, store: _store, ...row } = p;
+  const { price: _price, store: _store, ...rest } = p;
   void _price;
   void _store;
+  const row = { ...rest, kind: "branded", generic_id: genericId };
   const { data, error } = await supabase.from("products").insert(row).select("*").single();
   if (error) {
     // Noen andre kan ha lagret samme EAN i mellomtiden.
