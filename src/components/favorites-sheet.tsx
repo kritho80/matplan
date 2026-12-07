@@ -21,7 +21,7 @@ export function useFavorites() {
     reload();
     const supabase = getSupabase();
     const channel = supabase
-      .channel(`favorites:${family.id}`)
+      .channel(`favorites:${family.id}:${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "family_favorites", filter: `family_id=eq.${family.id}` }, () => reload())
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "family_favorites" }, () => reload())
       .subscribe();
