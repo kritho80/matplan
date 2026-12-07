@@ -36,7 +36,7 @@ export type MealEntry = {
   source: string;
   dish_id: string | null;
   created_by: string | null;
-  dish?: { image_url: string | null } | null;
+  dish?: { image_url: string | null; category: string | null } | null;
 };
 
 export type ShoppingItem = {
@@ -94,6 +94,8 @@ export type Dish = {
   copied_from: string | null;
   dish_ingredients?: DishIngredient[];
   image_url: string | null;
+  /** Hovedkategori, se src/lib/dish-categories.ts */
+  category: string | null;
 };
 
 export const DISH_KIND_LABEL: Record<DishKind, string> = {

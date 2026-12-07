@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase/client";
+import { guessDishCategory } from "@/lib/dish-categories";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
@@ -245,6 +246,10 @@ function MealForm({
           kind: bankKind,
           url: recipeUrl.trim() || null,
           servings,
+          category: guessDishCategory(
+            title,
+            lines.map((l) => l.name),
+          ),
           created_by: me.id,
         })
         .select("id")

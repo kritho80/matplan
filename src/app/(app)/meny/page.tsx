@@ -14,11 +14,14 @@ import {
   weekRangeLabel,
 } from "@/lib/dates";
 import type { MealEntry } from "@/lib/types";
+import { dishEmoji } from "@/lib/dish-categories";
 
 const WEEKS_BACK = 4;
 const WEEKS_AHEAD = 12;
 
-type WeekMeal = Pick<MealEntry, "id" | "date" | "title">;
+type WeekMeal = Pick<MealEntry, "id" | "date" | "title"> & {
+  dish?: { category: string | null } | null;
+};
 
 /** Ukeoversikt: ett panel per uke. Trykk på et panel for å se mandag–søndag. */
 export default function WeeksPage() {
@@ -43,7 +46,7 @@ export default function WeeksPage() {
   const load = useCallback(async () => {
     const { data } = await getSupabase()
       .from("meal_entries")
-      .select("id,date,title")
+      .select("id,date,title,dish:dishes(category)")
       .eq("family_id", family.id)
       .eq("meal_type", "dinner")
       .gte("date", from)

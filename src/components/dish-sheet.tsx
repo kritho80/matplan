@@ -8,6 +8,7 @@ import { IngredientEditor } from "@/components/ingredient-editor";
 import { ProductThumb } from "@/components/product-thumb";
 import { DishImageInput } from "@/components/dish-image-input";
 import { copyDishToFamily, toDraft, type IngredientDraft } from "@/lib/dishes";
+import { DISH_CATEGORIES, guessDishCategory, isDishCategory, type DishCategoryId } from "@/lib/dish-categories";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
 
 export function DishSheet({
@@ -136,12 +137,18 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
   const [notes, setNotes] = useState(dish?.notes ?? "");
   const [visibility, setVisibility] = useState<DishVisibility>(dish?.visibility ?? "private");
   const [imageUrl, setImageUrl] = useState<string | null>(dish?.image_url ?? null);
+  // Valgt kategori. Er ingenting valgt, foreslås en ut fra navnet.
+  const [category, setCategory] = useState<DishCategoryId | null>(isDishCategory(dish?.category) ? dish.category : null);
   const ownerFamilyId = dish?.family_id ?? family.id;
   const [ingredients, setIngredients] = useState<IngredientDraft[]>(
     dish?.dish_ingredients?.map(toDraft) ?? [],
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const guessed = guessDishCategory(
+    name,
+    ingredients.map((i) => i.name),
+  );
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -156,6 +163,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       notes: notes.trim() || null,
       visibility,
       image_url: imageUrl,
+      category: category ?? guessed,
     };
     let id = dish?.id;
     if (dish) {
@@ -254,6 +262,28 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
             onChange={(e) => setServings(Number(e.target.value))}
           />
         </div>
+      </div>
+      <div>
+        <span className="label">Kategori</span>
+        <div className="flex flex-wrap gap-1.5">
+          {DISH_CATEGORIES.map((c) => {
+            const on = (category ?? guessed) === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={on}
+                className={`rounded-full border px-3 py-1.5 text-sm ${
+                  on ? (category ? "border-brand-600 bg-brand-600 text-white" : "border-brand-500 bg-brand-50 text-brand-800") : "border-stone-200 text-stone-700"
+                }`}
+                onClick={() => setCategory(category === c.id ? null : c.id)}
+              >
+                {c.emoji} {c.label}
+              </button>
+            );
+          })}
+        </div>
+        {!category && guessed && <p className="mt-1 text-xs text-stone-500">Foreslått ut fra navnet. Trykk for å velge en annen.</p>}
       </div>
       <div>
         <span className="label">Bilde</span>

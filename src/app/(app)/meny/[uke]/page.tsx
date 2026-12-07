@@ -8,6 +8,7 @@ import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { MealSheet } from "@/components/meal-sheet";
 import { Sheet } from "@/components/sheet";
+import { dishEmoji } from "@/lib/dish-categories";
 import {
   WEEKDAYS,
   addDays,
@@ -62,7 +63,7 @@ function WeekPageInner() {
     const supabase = getSupabase();
     const { data } = await supabase
       .from("meal_entries")
-      .select("*, dish:dishes(image_url)")
+      .select("*, dish:dishes(image_url,category)")
       .eq("family_id", family.id)
       .eq("meal_type", "dinner")
       .gte("date", from)
@@ -260,6 +261,11 @@ function WeekPageInner() {
                   <span
                     className={`min-w-0 flex-1 text-base font-medium ${past ? "text-stone-500" : ""}`}
                   >
+                    {dishEmoji(meal.dish?.category, meal.title) && (
+                      <span className="mr-1.5" aria-hidden>
+                        {dishEmoji(meal.dish?.category, meal.title)}
+                      </span>
+                    )}
                     {meal.title}
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-stone-500">

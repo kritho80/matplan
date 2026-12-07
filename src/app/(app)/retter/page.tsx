@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { dishEmoji } from "@/lib/dish-categories";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { DishSheet } from "@/components/dish-sheet";
@@ -114,7 +115,7 @@ export default function DishesPage() {
                       }`}
                       aria-hidden
                     >
-                      {d.kind === "ready_meal" ? "📦" : "🍳"}
+                      {dishEmoji(d.category, d.name, ingr.map((i) => i.name)) ?? (d.kind === "ready_meal" ? "📦" : "🍳")}
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
