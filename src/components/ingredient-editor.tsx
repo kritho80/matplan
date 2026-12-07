@@ -114,50 +114,54 @@ export function IngredientEditor({
                   }
                   size={36}
                 />
-                <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <div className="min-w-0 flex-1">
-                    {row.product ? (
-                      <button
-                        type="button"
-                        className="block w-full text-left"
-                        onClick={() => setEditing(i)}
-                        title="Vis eller endre produktet"
-                      >
-                        <span className="block truncate">{row.name}</span>
-                        <span className="block truncate text-xs text-stone-500">
+                <div className="min-w-0 flex-1">
+                  {row.product ? (
+                    <button
+                      type="button"
+                      className="block w-full text-left"
+                      onClick={() => setEditing(i)}
+                      title="Vis eller endre produktet"
+                    >
+                      <span className="block truncate">{row.name}</span>
+                    </button>
+                  ) : (
+                    <input
+                      className="w-full rounded-lg px-1 py-1 outline-none focus:bg-stone-50"
+                      placeholder={i === 0 && firstLabel ? firstLabel : "Ingrediens"}
+                      value={row.name}
+                      onChange={(e) => update(i, { name: e.target.value })}
+                      aria-label="Ingrediens"
+                    />
+                  )}
+                  {(row.product || isBasis?.(row)) && (
+                    <div className={`flex min-w-0 items-center gap-1.5 ${row.product ? "" : "px-1"}`}>
+                      {isBasis?.(row) && (
+                        <span
+                          className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-amber-800 uppercase"
+                          title="Basisvare – står på husstandens basisliste"
+                        >
+                          Basis
+                        </span>
+                      )}
+                      {row.product && (
+                        <button
+                          type="button"
+                          className="min-w-0 truncate text-left text-xs text-stone-500"
+                          onClick={() => setEditing(i)}
+                        >
                           {[
                             productSubtitle(row.product),
-                            row.product.allergens.length
-                              ? `⚠️ ${row.product.allergens.join(", ")}`
-                              : null,
+                            row.product.allergens.length ? `⚠️ ${row.product.allergens.join(", ")}` : null,
                           ]
                             .filter(Boolean)
                             .join(" · ") || "Produkt"}
-                        </span>
-                      </button>
-                    ) : (
-                      <input
-                        className="w-full rounded-lg px-1 py-1.5 outline-none focus:bg-stone-50"
-                        placeholder={
-                          i === 0 && firstLabel ? firstLabel : "Ingrediens"
-                        }
-                        value={row.name}
-                        onChange={(e) => update(i, { name: e.target.value })}
-                        aria-label="Ingrediens"
-                      />
-                    )}
-                  </div>
-                  {isBasis?.(row) && (
-                    <span
-                      className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 uppercase"
-                      title="Basisvare – står på husstandens basisliste"
-                    >
-                      Basis
-                    </span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 <input
-                  className="w-14 shrink-0 rounded-lg border border-stone-200 px-1.5 py-1.5 text-center text-sm text-stone-700 outline-none focus:border-brand-500"
+                  className="w-16 shrink-0 rounded-lg border border-stone-200 px-1.5 py-1.5 text-center text-sm text-stone-700 outline-none focus:border-brand-500"
                   placeholder={row.product ? "Antall" : "Mengde"}
                   value={row.quantity ?? ""}
                   onChange={(e) => update(i, { quantity: e.target.value })}
@@ -166,7 +170,7 @@ export function IngredientEditor({
                 <button
                   type="button"
                   onClick={() => update(i, { pantry: !row.pantry })}
-                  className={`shrink-0 rounded-full border px-2 py-1 text-xs font-medium ${
+                  className={`w-14 shrink-0 rounded-full border py-1 text-center text-xs font-medium whitespace-nowrap ${
                     row.pantry
                       ? "border-sky-500 bg-sky-500 text-white"
                       : "border-stone-200 text-stone-400"
@@ -178,7 +182,7 @@ export function IngredientEditor({
                 </button>
                 <button
                   type="button"
-                  className="shrink-0 px-1 py-2 text-stone-400"
+                  className="w-6 shrink-0 py-2 text-center text-stone-400"
                   onClick={() => onChange(value.filter((_, idx) => idx !== i))}
                   aria-label={`Fjern ${row.name}`}
                 >
