@@ -26,6 +26,8 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
   const [role, setRole] = useState<Role>(member?.role ?? "child");
   const [color, setColor] = useState(member?.color ?? COLORS[members.length % COLORS.length]);
   const [allergies, setAllergies] = useState<string[]>(member?.allergies ?? []);
+  // Allergier er bare aktuelt for noen: åpen hvis personen har noen
+  const [allergyOpen, setAllergyOpen] = useState((member?.allergies ?? []).length > 0);
   const [likes, setLikes] = useState<string[]>(member?.likes ?? []);
   const [dislikes, setDislikes] = useState<string[]>(member?.dislikes ?? []);
   const [diet, setDiet] = useState(member?.diet ?? "");
@@ -113,8 +115,29 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
           </div>
         </div>
 
-        <div className="space-y-2">
-          <span className="label">Allergier</span>
+        <div className="rounded-xl border border-stone-200">
+          <button
+            type="button"
+            className="flex min-h-12 w-full items-center gap-3 px-3 text-left"
+            aria-expanded={allergyOpen}
+            onClick={() => setAllergyOpen((o) => !o)}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">Allergier og hensyn</span>
+              <span className={`block truncate text-xs ${allergies.length ? "text-red-700" : "text-stone-500"}`}>
+                {allergies.length
+                  ? allergies
+                      .map((x) => ALLERGEN_LIST.find((a) => a.id === allergenOf(x) && isCheckboxEntry(x))?.label ?? x)
+                      .join(", ")
+                  : "Ingen – trykk for å legge til"}
+              </span>
+            </span>
+            <span className="text-stone-400" aria-hidden>
+              {allergyOpen ? "▲" : "▼"}
+            </span>
+          </button>
+          {allergyOpen && (
+        <div className="space-y-2 border-t border-stone-100 p-3">
           <div className="grid grid-cols-2 gap-1.5">
             {ALLERGEN_LIST.map((a) => {
               const on = allergies.some((x) => allergenOf(x) === a.id);
@@ -141,16 +164,21 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
             })}
           </div>
           <label className="label mt-3" htmlFor="allergies">
-            Andre allergier, presiseringer og kryssallergier
+            Andre allergier og hensyn
           </label>
+          <p className="-mt-1 text-xs text-stone-500">
+            Presiseringer, kryssallergier, cøliaki, halal eller annet vi må ta hensyn til.
+          </p>
           <TagInput
             id="allergies"
             tone="red"
             value={allergies.filter((x) => !isCheckboxEntry(x))}
             onChange={(free) => setAllergies((prev) => [...prev.filter(isCheckboxEntry), ...free])}
-            placeholder="F.eks. erter, kiwi, bare rå egg"
+            placeholder="F.eks. cøliaki, halal, erter, kiwi"
           />
           <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">⚠️ {ALLERGY_DISCLAIMER}</p>
+        </div>
+          )}
         </div>
         <div>
           <label className="label" htmlFor="likes">
