@@ -46,6 +46,8 @@ export type ShoppingItem = {
   quantity: string | null;
   category: string | null;
   meal_entry_id: string | null;
+  /** Ingrediensen på middagen varen ble lagt inn fra */
+  meal_ingredient_id?: string | null;
   status: ItemStatus;
   oda_product_id: number | null;
   product_id: string | null;
@@ -139,5 +141,19 @@ export type FamilyStaple = {
   product_id: string | null;
   product?: Product | null;
   created_by: string | null;
+  created_at: string;
+};
+
+/** Ingrediens på en middag i menyen. Legges i handlelisten per uke. */
+export type MealIngredient = {
+  id: string;
+  family_id: string;
+  meal_entry_id: string;
+  name: string;
+  quantity: string | null;
+  product_id: string | null;
+  product?: Product | null;
+  pantry: boolean;
+  position: number;
   created_at: string;
 };

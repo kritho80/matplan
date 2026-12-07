@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
+import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
+import { computeWeek } from "@/lib/week-sync";
 import {
   WEEKDAYS,
   addDays,
@@ -31,8 +32,6 @@ export default function WeeksPage() {
       ),
     [thisMonday],
   );
-  const [meals, setMeals] = useState<WeekMeal[]>([]);
-  const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(WEEKS_BACK);
   const [soon, setSoon] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -40,43 +39,9 @@ export default function WeeksPage() {
   const from = toISO(weeks[0]);
   const to = toISO(addDays(weeks[weeks.length - 1], 6));
 
-  const load = useCallback(async () => {
-    const { data } = await getSupabase()
-      .from("meal_entries")
-      .select("id,date,title")
-      .eq("family_id", family.id)
-      .eq("meal_type", "dinner")
-      .gte("date", from)
-      .lte("date", to)
-      .order("created_at");
-    setMeals((data as WeekMeal[]) ?? []);
-    setLoading(false);
-  }, [family.id, from, to]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
-
-  useEffect(() => {
-    const supabase = getSupabase();
-    const channel = supabase
-      .channel(`weeks:${family.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "meal_entries",
-          filter: `family_id=eq.${family.id}`,
-        },
-        () => load(),
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [family.id, load]);
+  const { data, reload } = useWeekData(from, to);
+  const meals = useMemo(() => data?.meals ?? [], [data]);
+  const loading = !data;
 
   // Start på denne uken
   useEffect(() => {
@@ -230,6 +195,20 @@ export default function WeeksPage() {
                   ))}
                 </ul>
               </Link>
+              {data && (
+                <div className="mt-3">
+                  <WeekSyncPanel
+                    weekStart={iso}
+                    sync={computeWeek(
+                      days.flatMap((d) => d.meals),
+                      data.ingredients,
+                      data.items,
+                      data.ordered[iso] ?? null,
+                    )}
+                    onDone={reload}
+                  />
+                </div>
+              )}
               {!past && planned < 7 && (
                 <>
                   <button

@@ -6,12 +6,11 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, shortDate } from "@/lib/dates";
-import { DISH_KIND_LABEL, type Dish, type DishKind, type ItemStatus, type MealEntry, type ShoppingItem } from "@/lib/types";
+import { DISH_KIND_LABEL, type Dish, type DishKind, type MealEntry, type MealIngredient } from "@/lib/types";
 import { IngredientEditor } from "@/components/ingredient-editor";
-import { itemCategory } from "@/lib/products";
 import { isStaple, loadStaples } from "@/lib/staples";
 import type { FamilyStaple } from "@/lib/types";
-import { itemToDraft, toDraft, loadDishes, loadSharedDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
+import { ingredientToDraft, toDraft, loadDishes, loadSharedDishes, matchDish, type IngredientDraft } from "@/lib/dishes";
 
 type Props = {
   open: boolean;
@@ -49,19 +48,11 @@ function MealForm({
   const [recipeUrl, setRecipeUrl] = useState(meal?.recipe_url ?? "");
   const [servings, setServings] = useState<number>(meal?.servings ?? family.default_servings);
   const [notes, setNotes] = useState(meal?.notes ?? "");
-  // Varene som hører til middagen. Linjer med itemId ligger allerede på handlelisten.
+  // Varene som hører til middagen. Linjer med ingredientId er lagret på middagen fra før.
   const [lines, setLinesState] = useState<IngredientDraft[]>([]);
-  // Slik varene ligger i handlelisten nå (oppdateres når vi lagrer og når andre endrer dem)
-  const synced = useRef(new Map<string, ShoppingItem>());
-  const linesRef = useRef(lines);
-  useEffect(() => {
-    linesRef.current = lines;
-  }, [lines]);
-  const pushing = useRef<Promise<string | null> | null>(null);
-  const [liveState, setLiveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  // Slik ingrediensene er lagret nå (for å finne hva som er endret når vi lagrer)
+  const saved = useRef(new Map<string, MealIngredient>());
   const [staples, setStaples] = useState<FamilyStaple[] | null>(null);
-  // Varer på handlelisten vi allerede har sjekket mot basisvarene (så «Har» bare settes automatisk én gang)
-  const stapleEvaluated = useRef(new Set<string>());
 
   // Nye linjer som er basisvarer merkes «Har» (kan endres før lagring)
   function setLines(next: IngredientDraft[] | ((prev: IngredientDraft[]) => IngredientDraft[])) {
@@ -70,7 +61,7 @@ function MealForm({
       return value.map((l) =>
         l.stapleChecked && l.key
           ? l
-          : { ...l, key: l.key ?? crypto.randomUUID(), stapleChecked: true, pantry: l.stapleChecked ? l.pantry : l.pantry || (!l.itemId && isStaple(staples ?? [], l)) },
+          : { ...l, key: l.key ?? crypto.randomUUID(), stapleChecked: true, pantry: l.stapleChecked ? l.pantry : l.pantry || (!l.ingredientId && isStaple(staples ?? [], l)) },
       );
     });
   }
@@ -88,17 +79,6 @@ function MealForm({
     loadStaples(family.id).then(setStaples);
   }, [family.id]);
 
-  // Basisvarer som allerede ligger på handlelisten som «trengs», settes til «Har» (og synkes til handlelisten)
-  useEffect(() => {
-    if (!staples) return;
-    const fresh = lines.filter((l) => l.itemId && !stapleEvaluated.current.has(l.itemId));
-    if (!fresh.length) return;
-    fresh.forEach((l) => stapleEvaluated.current.add(l.itemId!));
-    const toHave = new Set(fresh.filter((l) => !l.pantry && l.status === "needed" && isStaple(staples, l)).map((l) => l.itemId));
-    if (!toHave.size) return;
-    setLinesState((prev) => prev.map((l) => (l.itemId && toHave.has(l.itemId) ? { ...l, pantry: true } : l)));
-  }, [staples, lines]);
-
   useEffect(() => {
     // Egne retter først, så fellesbanken (uten retter vi allerede har kopiert)
     Promise.all([loadDishes(family.id), loadSharedDishes(family.id)]).then(([mine, shared]) => {
@@ -110,74 +90,15 @@ function MealForm({
   useEffect(() => {
     if (!meal) return;
     getSupabase()
-      .from("shopping_items")
+      .from("meal_ingredients")
       .select("*, product:products(*)")
       .eq("meal_entry_id", meal.id)
-      .order("created_at")
-      .then(({ data }: { data: ShoppingItem[] | null }) => {
-        synced.current = new Map((data ?? []).map((i) => [i.id, i]));
-        setLinesState((prev) => [...(data ?? []).map((i) => ({ ...itemToDraft(i), stapleChecked: true })), ...prev.filter((l) => !l.itemId)]);
+      .order("position")
+      .then(({ data }: { data: MealIngredient[] | null }) => {
+        saved.current = new Map((data ?? []).map((i) => [i.id, i]));
+        setLinesState((prev) => [...(data ?? []).map((i) => ({ ...ingredientToDraft(i), stapleChecked: true, key: i.id })), ...prev.filter((l) => !l.ingredientId)]);
       });
   }, [meal]);
-
-  // Middag som allerede finnes: endringer lagres i handlelisten med en gang (litt forsinket mens du skriver)
-  useEffect(() => {
-    if (!meal) return;
-    const t = setTimeout(() => {
-      push(meal.id);
-    }, 500);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, meal]);
-
-  // Sanntid: endringer fra handlelisten (eller andre i familien) vises med en gang her
-  useEffect(() => {
-    if (!meal) return;
-    const supabase = getSupabase();
-    const channel = supabase
-      .channel(`meal-items:${meal.id}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "shopping_items", filter: `family_id=eq.${family.id}` },
-        (payload: { eventType: string; new: ShoppingItem; old: { id: string } }) => {
-          if (payload.eventType === "DELETE") return removeRemote(payload.old.id);
-          const row = payload.new;
-          if (row.meal_entry_id !== meal.id) {
-            // Flyttet bort fra denne middagen
-            if (synced.current.has(row.id)) removeRemote(row.id);
-            return;
-          }
-          const known = synced.current.get(row.id);
-          synced.current.set(row.id, { ...row, product: known?.product ?? null });
-          setLinesState((prev) => {
-            const idx = prev.findIndex((l) => l.itemId === row.id);
-            if (idx === -1) {
-              // Ny vare fra handlelisten. Vent til vår egen lagring er ferdig, så vi ikke får dobbel linje.
-              if (pushing.current) return prev;
-              return [...prev, { ...itemToDraft(row), stapleChecked: true }];
-            }
-            const l = prev[idx];
-            const pantry = row.status === "have";
-            if (l.pantry === pantry && l.status === row.status && l.name === row.name && (l.quantity ?? null) === row.quantity) return prev;
-            const copy = prev.slice();
-            copy[idx] = { ...l, pantry, status: row.status, name: row.name, quantity: row.quantity };
-            return copy;
-          });
-        },
-      )
-      .on("postgres_changes", { event: "DELETE", schema: "public", table: "shopping_items" }, (payload: { old: { id: string } }) =>
-        removeRemote(payload.old.id),
-      )
-      .subscribe();
-    function removeRemote(id: string) {
-      if (!synced.current.has(id)) return;
-      synced.current.delete(id);
-      setLinesState((prev) => prev.filter((l) => l.itemId !== id));
-    }
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [meal, family.id]);
 
   const suggestions = useMemo(() => {
     if (selected) return [];
@@ -232,7 +153,7 @@ function MealForm({
       mealId = data.id;
     }
 
-    const err = await push(mealId!);
+    const err = await saveIngredients(mealId!);
     if (err) return fail(err);
 
     // Lagre som ny rett i banken med ingrediensene som hører til middagen
@@ -266,97 +187,35 @@ function MealForm({
     onSaved();
   }
 
-  /**
-   * Lagrer linjene mot handlelisten: nye legges til, endrede oppdateres, fjernede slettes.
-   * Kjøres én om gangen; kommer det endringer mens vi lagrer, tas de i neste runde.
-   */
-  async function push(mealId: string): Promise<string | null> {
-    while (pushing.current) await pushing.current;
-    const run = pushOnce(mealId);
-    pushing.current = run;
-    try {
-      return await run;
-    } finally {
-      pushing.current = null;
-    }
-  }
-
-  async function pushOnce(mealId: string): Promise<string | null> {
+  /** Lagrer ingrediensene på middagen: nye legges til, endrede oppdateres, fjernede slettes. */
+  async function saveIngredients(mealId: string): Promise<string | null> {
     const supabase = getSupabase();
-    const current = linesRef.current;
-    const keep = new Set(current.map((l) => l.itemId).filter(Boolean));
-    const removed = [...synced.current.keys()].filter((id) => !keep.has(id));
-    const updates: { id: string; patch: Record<string, unknown> }[] = [];
-    for (const l of current) {
-      if (!l.itemId) continue;
-      const o = synced.current.get(l.itemId);
-      if (!o) continue;
-      const status: ItemStatus = l.pantry ? "have" : o.status === "have" ? "needed" : o.status;
-      const name = l.name.trim() || o.name;
-      const quantity = l.quantity?.trim() || null;
-      if (name === o.name && quantity === o.quantity && status === o.status && (l.product_id ?? null) === o.product_id) continue;
-      updates.push({
-        id: l.itemId,
-        patch: {
-          name,
-          quantity,
-          status,
-          product_id: l.product_id ?? null,
-          ...(status !== o.status
-            ? { checked_by: status === "needed" ? null : me.id, checked_at: status === "needed" ? null : new Date().toISOString() }
-            : {}),
-        },
-      });
-    }
-    const fresh = current.filter((l) => !l.itemId && l.key && l.name.trim());
-    if (!removed.length && !updates.length && !fresh.length) return null;
-
-    setLiveState("saving");
+    const current = lines.filter((l) => l.name.trim());
+    const keep = new Set(current.map((l) => l.ingredientId).filter(Boolean));
+    const removed = [...saved.current.keys()].filter((id) => !keep.has(id));
     if (removed.length) {
-      const { error } = await supabase.from("shopping_items").delete().in("id", removed);
-      if (error) return failLive(error.message);
-      for (const id of removed) synced.current.delete(id);
+      const { error } = await supabase.from("meal_ingredients").delete().in("id", removed);
+      if (error) return error.message;
     }
-    for (const u of updates) {
-      const { data, error } = await supabase.from("shopping_items").update(u.patch).eq("id", u.id).select("*").single();
-      if (error) return failLive(error.message);
-      synced.current.set(u.id, data as ShoppingItem);
+    for (const [position, l] of current.entries()) {
+      const row = {
+        name: l.name.trim(),
+        quantity: l.quantity?.trim() || null,
+        product_id: l.product_id ?? null,
+        pantry: l.pantry,
+        position,
+      };
+      const o = l.ingredientId ? saved.current.get(l.ingredientId) : undefined;
+      if (o) {
+        if (o.name === row.name && o.quantity === row.quantity && o.product_id === row.product_id && o.pantry === row.pantry && o.position === position) continue;
+        const { error } = await supabase.from("meal_ingredients").update(row).eq("id", o.id);
+        if (error) return error.message;
+      } else {
+        const { error } = await supabase.from("meal_ingredients").insert({ ...row, family_id: family.id, meal_entry_id: mealId });
+        if (error) return error.message;
+      }
     }
-    if (fresh.length) {
-      const { data, error } = await supabase
-        .from("shopping_items")
-        .insert(
-          fresh.map((l) => ({
-            family_id: family.id,
-            meal_entry_id: mealId,
-            name: l.name.trim(),
-            quantity: l.quantity?.trim() || null,
-            product_id: l.product_id ?? null,
-            category: itemCategory(l.name, l.product),
-            status: (l.pantry ? "have" : "needed") as ItemStatus,
-            added_by: me.id,
-          })),
-        )
-        .select("*");
-      if (error) return failLive(error.message);
-      const rows = (data as ShoppingItem[]) ?? [];
-      rows.forEach((r) => synced.current.set(r.id, r));
-      // Knytt de nye linjene til varene som ble laget (samme rekkefølge)
-      const ids = new Map(fresh.map((l, idx) => [l.key, rows[idx]]));
-      setLinesState((prev) =>
-        prev.map((l) => {
-          const row = l.key && !l.itemId ? ids.get(l.key) : undefined;
-          return row ? { ...l, itemId: row.id, status: row.status, pantry: row.status === "have" } : l;
-        }),
-      );
-    }
-    setLiveState("saved");
     return null;
-  }
-
-  function failLive(msg: string) {
-    setLiveState("error");
-    return msg;
   }
 
   function fail(msg: string) {
@@ -366,12 +225,10 @@ function MealForm({
 
   async function remove() {
     if (!meal) return;
-    const removeItems = [...synced.current.values()].some((i) => i.status === "needed")
-      ? confirm("Fjerne også varene som hører til middagen fra handlelisten?")
-      : false;
     setBusy(true);
     const supabase = getSupabase();
-    if (removeItems) await supabase.from("shopping_items").delete().eq("meal_entry_id", meal.id).eq("status", "needed");
+    // Varer fra middagen som ikke er handlet ennå, tas ut av handlelisten
+    await supabase.from("shopping_items").delete().eq("meal_entry_id", meal.id).neq("status", "bought");
     const { error } = await supabase.from("meal_entries").delete().eq("id", meal.id);
     if (error) return fail(error.message);
     setBusy(false);
@@ -491,15 +348,10 @@ function MealForm({
 
       <div>
         <div className="flex items-baseline justify-between">
-          <span className="label">Ingredienser til handlelisten</span>
-          {meal && liveState !== "idle" && (
-            <span className={`text-xs ${liveState === "error" ? "text-red-600" : "text-stone-400"}`}>
-              {liveState === "saving" ? "Lagrer …" : liveState === "saved" ? "✓ Oppdatert i handlelisten" : "Kunne ikke lagre"}
-            </span>
-          )}
+          <span className="label">Ingredienser</span>
         </div>
         <IngredientEditor value={lines} onChange={setLines} isBasis={(l) => !!staples && isStaple(staples, l)} />
-        {lines.some((l) => l.status === "bought") && <p className="mt-1 text-xs text-stone-400">Varer som allerede er handlet beholder statusen sin.</p>}
+        <p className="mt-1 text-xs text-stone-400">Varene legges i handlelisten når du trykker «Legg i handlelisten» på uken.</p>
       </div>
 
       {!selected && !meal?.dish_id && (

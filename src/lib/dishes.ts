@@ -1,6 +1,5 @@
 import { getSupabase } from "@/lib/supabase/client";
-import { itemCategory } from "@/lib/products";
-import type { Dish, DishIngredient, ItemStatus, Product, ShoppingItem } from "@/lib/types";
+import type { Dish, DishIngredient, MealIngredient, Product } from "@/lib/types";
 
 export const DISH_SELECT = "*, dish_ingredients(*, product:products(*))";
 
@@ -92,9 +91,8 @@ export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry
   include?: boolean;
   product_id?: string | null;
   product?: Product | null;
-  /** Satt når linjen allerede ligger på handlelisten (middag i menyen). */
-  itemId?: string;
-  status?: ItemStatus;
+  /** Satt når linjen er lagret på middagen fra før. */
+  ingredientId?: string;
   /** Linjen kom fra valgt rett (fjernes hvis retten velges bort). */
   fromDish?: string;
   /** Allerede sjekket mot basisvarene (så «Har» ikke settes på nytt etter at du har endret den). */
@@ -103,14 +101,13 @@ export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry
   key?: string;
 };
 
-/** En vare på handlelisten som ingredienslinje. «Har» = status have. */
-export function itemToDraft(i: ShoppingItem): IngredientDraft {
+/** En lagret ingrediens på middagen som linje i skjemaet. */
+export function ingredientToDraft(i: MealIngredient): IngredientDraft {
   return {
-    itemId: i.id,
-    status: i.status,
+    ingredientId: i.id,
     name: i.name,
     quantity: i.quantity,
-    pantry: i.status === "have",
+    pantry: i.pantry,
     product_id: i.product_id,
     product: i.product ?? null,
   };
@@ -120,26 +117,3 @@ export function toDraft(i: DishIngredient): IngredientDraft {
   return { name: i.name, quantity: i.quantity, pantry: i.pantry, product_id: i.product_id, product: i.product ?? null };
 }
 
-/** Legger rettens ingredienser i handlelisten, knyttet til middagen. Basisvarer legges inn som «har». */
-export async function addIngredientsToList(
-  familyId: string,
-  memberId: string,
-  mealId: string,
-  ingredients: IngredientDraft[],
-) {
-  const rows = ingredients
-    .filter((i) => i.include !== false && i.name.trim())
-    .map((i) => ({
-      family_id: familyId,
-      meal_entry_id: mealId,
-      name: i.name.trim(),
-      quantity: i.quantity?.trim() || null,
-      product_id: i.product_id ?? null,
-      category: itemCategory(i.name, i.product),
-      status: i.pantry ? "have" : "needed",
-      added_by: memberId,
-    }));
-  if (!rows.length) return null;
-  const { error } = await getSupabase().from("shopping_items").insert(rows);
-  return error;
-}

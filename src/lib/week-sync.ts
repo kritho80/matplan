@@ -1,0 +1,278 @@
+import { getSupabase } from "@/lib/supabase/client";
+import { itemCategory } from "@/lib/products";
+import type {
+  ItemStatus,
+  MealEntry,
+  MealIngredient,
+  ShoppingItem,
+} from "@/lib/types";
+
+/**
+ * En ukes meny mot handlelisten.
+ * Ingrediensene ligger på middagene (meal_ingredients). «Legg i handlelisten» lager varer med
+ * meal_ingredient_id, og her ser vi hva som mangler, er endret eller er fjernet fra menyen.
+ */
+
+export type WeekMeal = Pick<MealEntry, "id" | "date" | "title">;
+
+export type WeekState =
+  /** Ingen middager med varer */
+  | "empty"
+  /** Ingenting fra uken er lagt i handlelisten */
+  | "not_added"
+  /** Alt ligger i handlelisten */
+  | "in_list"
+  /** Noe mangler, er endret eller er fjernet fra menyen */
+  | "out_of_sync"
+  /** Merket som bestilt (og ingenting er endret siden) */
+  | "ordered"
+  /** Alt er lagt inn og krysset av som handlet / har */
+  | "done";
+
+export type WeekDiff = {
+  missing: { ing: MealIngredient; meal?: WeekMeal }[];
+  changed: {
+    ing: MealIngredient;
+    item: ShoppingItem;
+    meal?: WeekMeal;
+    patch: Partial<ShoppingItem>;
+  }[];
+  /** Varer fra menyen som ikke lenger finnes på middagen */
+  removed: { item: ShoppingItem; meal?: WeekMeal }[];
+};
+
+export type WeekSync = WeekDiff & {
+  state: WeekState;
+  ingredientCount: number;
+  linkedCount: number;
+  orderedAt: string | null;
+};
+
+function statusFor(ing: MealIngredient, item: ShoppingItem): ItemStatus {
+  if (ing.pantry) return item.status === "bought" ? "bought" : "have";
+  return item.status === "have" ? "needed" : item.status;
+}
+
+export function computeWeek(
+  meals: WeekMeal[],
+  ingredients: MealIngredient[],
+  items: ShoppingItem[],
+  orderedAt: string | null = null,
+): WeekSync {
+  const mealById = new Map(meals.map((m) => [m.id, m]));
+  const mealIds = new Set(meals.map((m) => m.id));
+  const ings = ingredients.filter((i) => mealIds.has(i.meal_entry_id));
+  const ingIds = new Set(ings.map((i) => i.id));
+  const weekItems = items.filter(
+    (i) =>
+      (i.meal_entry_id && mealIds.has(i.meal_entry_id)) ||
+      (i.meal_ingredient_id && ingIds.has(i.meal_ingredient_id)),
+  );
+  const byIng = new Map<string, ShoppingItem>();
+  for (const it of weekItems)
+    if (it.meal_ingredient_id && ingIds.has(it.meal_ingredient_id))
+      byIng.set(it.meal_ingredient_id, it);
+
+  const diff: WeekDiff = { missing: [], changed: [], removed: [] };
+  for (const ing of ings) {
+    const meal = mealById.get(ing.meal_entry_id);
+    const item = byIng.get(ing.id);
+    if (!item) {
+      diff.missing.push({ ing, meal });
+      continue;
+    }
+    const patch: Partial<ShoppingItem> = {};
+    if (item.name !== ing.name) patch.name = ing.name;
+    if ((item.quantity ?? null) !== (ing.quantity ?? null))
+      patch.quantity = ing.quantity ?? null;
+    if ((item.product_id ?? null) !== (ing.product_id ?? null))
+      patch.product_id = ing.product_id ?? null;
+    if (item.meal_entry_id !== ing.meal_entry_id)
+      patch.meal_entry_id = ing.meal_entry_id;
+    const status = statusFor(ing, item);
+    if (status !== item.status) patch.status = status;
+    if (Object.keys(patch).length)
+      diff.changed.push({ ing, item, meal, patch });
+  }
+  for (const it of weekItems) {
+    if (it.meal_ingredient_id && ingIds.has(it.meal_ingredient_id)) continue;
+    // Varer som er handlet får stå, de er allerede kjøpt
+    if (it.status === "bought") continue;
+    diff.removed.push({
+      item: it,
+      meal: it.meal_entry_id ? mealById.get(it.meal_entry_id) : undefined,
+    });
+  }
+
+  const linked = byIng.size;
+  let state: WeekState;
+  if (!ings.length && !diff.removed.length) state = "empty";
+  else if (!linked && !diff.removed.length) state = "not_added";
+  else if (diff.missing.length || diff.changed.length || diff.removed.length)
+    state = "out_of_sync";
+  else if (orderedAt) state = "ordered";
+  else if ([...byIng.values()].every((i) => i.status !== "needed"))
+    state = "done";
+  else state = "in_list";
+  return {
+    ...diff,
+    state,
+    ingredientCount: ings.length,
+    linkedCount: linked,
+    orderedAt,
+  };
+}
+
+/** Henter middager, ingredienser og handlelistevarer for perioden. */
+export async function loadWeekData(familyId: string, from: string, to: string) {
+  const supabase = getSupabase();
+  const { data: mealsData } = await supabase
+    .from("meal_entries")
+    .select("id,date,title")
+    .eq("family_id", familyId)
+    .eq("meal_type", "dinner")
+    .gte("date", from)
+    .lte("date", to);
+  const meals = (mealsData as WeekMeal[]) ?? [];
+  const { data: statusData } = await supabase
+    .from("week_status")
+    .select("week_start,ordered_at")
+    .eq("family_id", familyId)
+    .gte("week_start", from)
+    .lte("week_start", to);
+  const ordered: Record<string, string> = {};
+  for (const r of (statusData as {
+    week_start: string;
+    ordered_at: string | null;
+  }[]) ?? [])
+    if (r.ordered_at) ordered[r.week_start] = r.ordered_at;
+  if (!meals.length)
+    return {
+      meals,
+      ingredients: [] as MealIngredient[],
+      items: [] as ShoppingItem[],
+      ordered,
+    };
+  const ids = meals.map((m) => m.id);
+  const [{ data: ings }, { data: items }] = await Promise.all([
+    supabase
+      .from("meal_ingredients")
+      .select("*")
+      .in("meal_entry_id", ids)
+      .order("position"),
+    supabase.from("shopping_items").select("*").in("meal_entry_id", ids),
+  ]);
+  return {
+    meals,
+    ingredients: (ings as MealIngredient[]) ?? [],
+    items: (items as ShoppingItem[]) ?? [],
+    ordered,
+  };
+}
+
+/** Legger uken i handlelisten: nye varer inn, endrede oppdateres, fjernede tas ut. */
+export async function syncWeek(
+  familyId: string,
+  memberId: string,
+  diff: WeekDiff,
+) {
+  const supabase = getSupabase();
+  if (diff.missing.length) {
+    const { error } = await supabase.from("shopping_items").insert(
+      diff.missing.map(({ ing }) => ({
+        family_id: familyId,
+        meal_entry_id: ing.meal_entry_id,
+        meal_ingredient_id: ing.id,
+        name: ing.name,
+        quantity: ing.quantity,
+        product_id: ing.product_id,
+        category: itemCategory(ing.name, null),
+        status: (ing.pantry ? "have" : "needed") as ItemStatus,
+        added_by: memberId,
+      })),
+    );
+    if (error) return error.message;
+  }
+  for (const c of diff.changed) {
+    const patch: Record<string, unknown> = { ...c.patch };
+    if (c.patch.status) {
+      patch.checked_by = c.patch.status === "needed" ? null : memberId;
+      patch.checked_at =
+        c.patch.status === "needed" ? null : new Date().toISOString();
+    }
+    const { error } = await supabase
+      .from("shopping_items")
+      .update(patch)
+      .eq("id", c.item.id);
+    if (error) return error.message;
+  }
+  if (diff.removed.length) {
+    const { error } = await supabase
+      .from("shopping_items")
+      .delete()
+      .in(
+        "id",
+        diff.removed.map((r) => r.item.id),
+      );
+    if (error) return error.message;
+  }
+  return null;
+}
+
+/** Merk uken som bestilt (eller angre). */
+export async function setWeekOrdered(
+  familyId: string,
+  weekStart: string,
+  memberId: string,
+  ordered: boolean,
+) {
+  const { error } = await getSupabase()
+    .from("week_status")
+    .upsert(
+      {
+        family_id: familyId,
+        week_start: weekStart,
+        ordered_at: ordered ? new Date().toISOString() : null,
+        ordered_by: ordered ? memberId : null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "family_id,week_start" },
+    );
+  return error?.message ?? null;
+}
+
+export const WEEK_STATE_LABEL: Record<
+  WeekState,
+  { label: string; dot: string; chip: string }
+> = {
+  empty: {
+    label: "Ingen varer på menyen",
+    dot: "bg-stone-300",
+    chip: "bg-stone-100 text-stone-500",
+  },
+  not_added: {
+    label: "Ikke i handlelisten",
+    dot: "bg-stone-400",
+    chip: "bg-stone-100 text-stone-600",
+  },
+  in_list: {
+    label: "I handlelisten",
+    dot: "bg-brand-600",
+    chip: "bg-brand-100 text-brand-800",
+  },
+  out_of_sync: {
+    label: "Ute av synk",
+    dot: "bg-amber-500",
+    chip: "bg-amber-100 text-amber-800",
+  },
+  ordered: {
+    label: "Bestilt",
+    dot: "bg-indigo-500",
+    chip: "bg-indigo-100 text-indigo-800",
+  },
+  done: {
+    label: "Handlet",
+    dot: "bg-sky-500",
+    chip: "bg-sky-100 text-sky-800",
+  },
+};

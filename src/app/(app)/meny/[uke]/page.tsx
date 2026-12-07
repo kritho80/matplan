@@ -8,6 +8,8 @@ import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { MealSheet } from "@/components/meal-sheet";
 import { Sheet } from "@/components/sheet";
+import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
+import { computeWeek } from "@/lib/week-sync";
 import {
   WEEKDAYS,
   addDays,
@@ -40,7 +42,6 @@ function WeekPageInner() {
   const setMonday = (d: Date) =>
     router.replace(`/meny/${toISO(startOfWeek(d))}`);
   const [meals, setMeals] = useState<MealEntry[]>([]);
-  const [itemCounts, setItemCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<{
     date: string;
@@ -57,6 +58,25 @@ function WeekPageInner() {
   const from = toISO(monday);
   const to = toISO(addDays(monday, 6));
   const today = toISO(new Date());
+  const { data: weekData, reload: reloadWeek } = useWeekData(from, to);
+  const itemCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const i of weekData?.ingredients ?? [])
+      counts[i.meal_entry_id] = (counts[i.meal_entry_id] ?? 0) + 1;
+    return counts;
+  }, [weekData]);
+  const sync = useMemo(
+    () =>
+      weekData
+        ? computeWeek(
+            weekData.meals,
+            weekData.ingredients,
+            weekData.items,
+            weekData.ordered[from] ?? null,
+          )
+        : null,
+    [weekData, from],
+  );
 
   const load = useCallback(async () => {
     const supabase = getSupabase();
@@ -68,21 +88,7 @@ function WeekPageInner() {
       .gte("date", from)
       .lte("date", to)
       .order("created_at");
-    const list = (data as MealEntry[]) ?? [];
-    setMeals(list);
-    if (list.length) {
-      const { data: items } = await supabase
-        .from("shopping_items")
-        .select("meal_entry_id")
-        .in(
-          "meal_entry_id",
-          list.map((m) => m.id),
-        );
-      const counts: Record<string, number> = {};
-      for (const i of (items as { meal_entry_id: string }[]) ?? [])
-        counts[i.meal_entry_id] = (counts[i.meal_entry_id] ?? 0) + 1;
-      setItemCounts(counts);
-    } else setItemCounts({});
+    setMeals((data as MealEntry[]) ?? []);
     setLoading(false);
   }, [family.id, from, to]);
 
@@ -201,6 +207,11 @@ function WeekPageInner() {
           >
             Avbryt
           </button>
+        </div>
+      )}
+      {sync && sync.state !== "empty" && (
+        <div className="card mx-4 mb-3 p-4">
+          <WeekSyncPanel weekStart={from} sync={sync} onDone={reloadWeek} />
         </div>
       )}
       {moveError && (
