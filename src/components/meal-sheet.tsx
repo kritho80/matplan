@@ -19,19 +19,31 @@ type Props = {
   meal: MealEntry | null;
   onClose: () => void;
   onSaved: () => void;
+  /** Start flytting av middagen til en annen dag */
+  onMove?: () => void;
 };
 
-export function MealSheet({ open, date, meal, onClose, onSaved }: Props) {
+export function MealSheet({ open, date, meal, onClose, onSaved, onMove }: Props) {
   const d = fromISO(date);
   const title = `${WEEKDAYS[(d.getDay() + 6) % 7]} ${shortDate(d)}`;
   return (
     <Sheet open={open} onClose={onClose} title={title}>
-      {open && <MealForm key={meal?.id ?? date} date={date} meal={meal} onSaved={onSaved} />}
+      {open && <MealForm key={meal?.id ?? date} date={date} meal={meal} onSaved={onSaved} onMove={onMove} />}
     </Sheet>
   );
 }
 
-function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | null; onSaved: () => void }) {
+function MealForm({
+  date,
+  meal,
+  onSaved,
+  onMove,
+}: {
+  date: string;
+  meal: MealEntry | null;
+  onSaved: () => void;
+  onMove?: () => void;
+}) {
   const { family, me } = useFamily();
   const [title, setTitle] = useState(meal?.title ?? "");
   const [recipeUrl, setRecipeUrl] = useState(meal?.recipe_url ?? "");
@@ -518,6 +530,11 @@ function MealForm({ date, meal, onSaved }: { date: string; meal: MealEntry | nul
         {meal && (
           <button type="button" className="btn-secondary text-red-600" onClick={remove} disabled={busy}>
             Slett
+          </button>
+        )}
+        {meal && onMove && (
+          <button type="button" className="btn-secondary" onClick={onMove} disabled={busy}>
+            Flytt
           </button>
         )}
         <button className="btn-primary flex-1" disabled={busy || !title.trim()}>

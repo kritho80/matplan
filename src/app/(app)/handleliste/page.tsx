@@ -165,6 +165,23 @@ export default function ShoppingListPage() {
           }
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "meal_entries",
+          filter: `family_id=eq.${family.id}`,
+        },
+        (payload: { new: MealInfo }) => {
+          const m = payload.new;
+          setMeals((prev) =>
+            prev[m.id]
+              ? { ...prev, [m.id]: { id: m.id, title: m.title, date: m.date } }
+              : prev,
+          );
+        },
+      )
       .subscribe((status: string) => {
         // Hent alt på nytt hvis forbindelsen kom tilbake etter brudd
         if (status === "SUBSCRIBED") load();
