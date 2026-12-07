@@ -51,7 +51,7 @@ Slik fungerer det:
 
 Planlegge middager:
 1. Kall get_planning_context først. Den har familiens faste regler (family.planning_notes), medlemmenes allergier, diett, liker og liker ikke, middager som er planlagt og spist nylig, familiens rettebank og basisvarer.
-2. Harde regler: aldri noe som strider mot en allergi eller diett. Unngå det noen ikke liker. Ikke gjenta middager fra de siste to ukene.
+2. Harde regler: aldri noe som strider mot en allergi eller diett. Allergiene kan være de 14 merkepliktige allergenene (gluten, skalldyr, egg, fisk, peanøtter, soya, melk, nøtter, selleri, sennep, sesam, sulfitt, lupin, bløtdyr) – tenk også på ingredienser som inneholder dem (melk → fløte, ost, smør; gluten → hvete, pasta, brød) og på kryssallergier som står i fritekst. Når noen i familien har allergier: minn brukeren kort på å sjekke ingrediensene og varedeklarasjonen selv. Unngå det noen ikke liker. Ikke gjenta middager fra de siste to ukene.
    Følg familiens faste regler i family.planning_notes (f.eks. «taco hver fredag», «fisk 2 ganger i uken») – de gjelder alle planer og forslag.
    Familien gir retter 1–5 stjerner (stars i konteksten). Ikke foreslå retter med snitt under 2,5. Ta gjerne med en eller to favoritter (4 eller mer) i uka når de ikke er servert de siste to ukene.
 3. Varier hovedingrediens (kjøtt, kylling, fisk, vegetar, pasta …) og ikke samme kategori to dager på rad. Bruk gjerne retter fra rettebanken (dish_id) som familien har laget før, og finn nye oppskrifter på norske oppskriftssider (matprat.no, godt.no, tine.no, meny.no). Les en oppskrift med get_web_recipe før du legger den inn.

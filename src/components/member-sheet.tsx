@@ -1,5 +1,6 @@
 "use client";
 
+import { ALLERGEN_LIST, ALLERGY_DISCLAIMER, allergenOf, isCheckboxEntry } from "@/lib/allergens";
 import { useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -112,11 +113,44 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
           </div>
         </div>
 
-        <div>
-          <label className="label" htmlFor="allergies">
-            Allergier og ting vi må unngå
+        <div className="space-y-2">
+          <span className="label">Allergier</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {ALLERGEN_LIST.map((a) => {
+              const on = allergies.some((x) => allergenOf(x) === a.id);
+              return (
+                <label
+                  key={a.id}
+                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm ${
+                    on ? "border-red-300 bg-red-50 text-red-800" : "border-stone-200"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5 accent-red-600"
+                    checked={on}
+                    onChange={() =>
+                      setAllergies((prev) =>
+                        on ? prev.filter((x) => allergenOf(x) !== a.id) : [...prev, a.id],
+                      )
+                    }
+                  />
+                  {a.label}
+                </label>
+              );
+            })}
+          </div>
+          <label className="label mt-3" htmlFor="allergies">
+            Andre allergier, presiseringer og kryssallergier
           </label>
-          <TagInput id="allergies" tone="red" value={allergies} onChange={setAllergies} placeholder="F.eks. egg, nøtter" />
+          <TagInput
+            id="allergies"
+            tone="red"
+            value={allergies.filter((x) => !isCheckboxEntry(x))}
+            onChange={(free) => setAllergies((prev) => [...prev.filter(isCheckboxEntry), ...free])}
+            placeholder="F.eks. erter, kiwi, bare rå egg"
+          />
+          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">⚠️ {ALLERGY_DISCLAIMER}</p>
         </div>
         <div>
           <label className="label" htmlFor="likes">

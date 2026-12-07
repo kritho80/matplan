@@ -1,4 +1,5 @@
 import { addDays, fromISO, toISO } from "@/lib/dates";
+import { allergyWords } from "@/lib/allergens";
 import { fixedDays } from "@/lib/planning-notes";
 import { formatAvg, summarize } from "@/lib/ratings";
 import type { DishRating } from "@/lib/types";
@@ -48,7 +49,12 @@ function hasAllergy(d: Dish, allergies: string[]) {
     .flatMap((i) => i.product?.allergens ?? [])
     .map((a) => a.toLowerCase());
   return allergies.some(
-    (a) => productAllergens.some((p) => p.startsWith(a)) || text.includes(a),
+    (a) =>
+      productAllergens.some((p) => p.startsWith(a)) ||
+      // korte ord («ost», «vin», «mel») må stå som eget ord, så «postei» eller «melk» ikke treffer
+      (a.length <= 4
+        ? new RegExp(`(^|[^\\p{L}])${a}(e|er|en|ene)?($|[^\\p{L}])`, "u").test(text)
+        : text.includes(a)),
   );
 }
 
@@ -102,10 +108,16 @@ export function suggestDishes({
       )
       .filter(Boolean),
   );
+  // De 14 allergenene utvides til vanlige ingredienser («melk» → fløte, ost …), og
   // «peanøtter» skal også treffe «peanøttsaus»
-  const allergies = words(members.flatMap((m) => m.allergies ?? [])).map((a) =>
-    a.length > 4 ? a.replace(/(ene|er|r)$/, "") : a,
-  );
+  const allergies = [
+    ...new Set(
+      members
+        .flatMap((m) => m.allergies ?? [])
+        .flatMap(allergyWords)
+        .map((a) => (a.length > 4 ? a.replace(/(ene|er|r)$/, "") : a)),
+    ),
+  ];
   const dislikes = words(members.flatMap((m) => m.dislikes ?? []));
   const likes = words(members.flatMap((m) => m.likes ?? []));
 
