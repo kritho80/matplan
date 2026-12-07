@@ -161,3 +161,21 @@ export type MealIngredient = {
   position: number;
   created_at: string;
 };
+
+/** Middagsforslag fra familiens egen AI for en dag (lagres via MCP, velges i appen). */
+export type MealSuggestion = {
+  id: string;
+  family_id: string;
+  date: string;
+  title: string;
+  recipe_url: string | null;
+  source: string | null;
+  image_url: string | null;
+  minutes: number | null;
+  servings: number | null;
+  reason: string | null;
+  ingredients: { name: string; quantity: string | null }[];
+  dish_id: string | null;
+  position: number;
+  created_at: string;
+};

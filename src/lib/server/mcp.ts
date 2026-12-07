@@ -8,7 +8,7 @@ import { DISH_CATEGORIES } from "@/lib/dish-categories";
 import { parseItemLine } from "@/lib/items";
 import { itemCategory } from "@/lib/products";
 import { isStaple } from "@/lib/staples";
-import { fetchRecipe } from "@/lib/server/recipe-page";
+import { fetchPreview, fetchRecipe } from "@/lib/server/recipe-page";
 import { computeWeek, loadWeekData, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
 import type { Dish, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
 
@@ -53,6 +53,9 @@ Planlegge middager:
 4. Vis forslaget som en kort liste (ukedag og dato – middag – kilde – hvorfor) og spør om endringer før du lagrer.
 5. Lagre med save_week_plan (eller add_dinner for én middag). Ingrediensene skrives som «navn» + «mengde», f.eks. name «Kjøttdeig», quantity «400 g».
 6. Spør om uken skal legges i handlelisten, og bruk add_week_to_shopping_list.
+
+Forslag til én dag («foreslå middag til tirsdag»):
+- Finn 3 varierte forslag (helst minst ett fra rettebanken og ett fra en oppskriftsside) og lagre dem med suggest_dinners. Da vises de som kort på dagen i appen, med bilde, kilde og tid, og familien velger der. Ikke legg inn middagen selv med add_dinner når brukeren ber om forslag.
 
 Datoer er YYYY-MM-DD. Uker starter mandag.`;
 
@@ -617,6 +620,118 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
         added: s.missing.map((m) => m.ing.name),
         updated: s.changed.map((m) => m.ing.name),
         removed: s.removed.map((m) => m.item.name),
+      });
+    },
+  );
+
+  server.registerTool(
+    "suggest_dinners",
+    {
+      title: "Lagre middagsforslag for en dag",
+      description:
+        "Lagrer 2–4 middagsforslag på en dato. De vises som kort i Matplan, og familien velger ett med «Velg» (det blir middagen, resten forsvinner). Tidligere forslag for datoen erstattes. Bilde, tid og porsjoner hentes fra recipe_url når de mangler. Legg med ingredienser (navn + mengde) så handlelisten kan fylles når forslaget velges.",
+      inputSchema: {
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato, YYYY-MM-DD"),
+        suggestions: z
+          .array(
+            z.object({
+              title: z.string().min(1).max(200),
+              recipe_url: z.string().url().optional().describe("Lenke til oppskriften"),
+              dish_id: z.string().uuid().optional().describe("Rett fra rettebanken"),
+              reason: z.string().max(300).optional().describe("Kort om hvorfor, f.eks. «Rask, og Emma liker laks»"),
+              minutes: z.number().int().min(1).max(1440).optional(),
+              servings: z.number().int().min(1).max(50).optional(),
+              ingredients: z
+                .array(z.object({ name: z.string().min(1).max(120), quantity: z.string().max(40).nullish() }))
+                .max(60)
+                .optional(),
+            }),
+          )
+          .min(1)
+          .max(4),
+      },
+    },
+    async ({ date, suggestions }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const rows = await Promise.all(
+        suggestions.map(async (sg, position) => {
+          let image: string | null = null;
+          let source: string | null = null;
+          let minutes = sg.minutes ?? null;
+          let servings = sg.servings ?? null;
+          let url = sg.recipe_url ?? null;
+          let ingredients = (sg.ingredients ?? []).map((i) => ({ name: i.name.trim(), quantity: i.quantity?.trim() || null }));
+          if (sg.dish_id) {
+            const { data: dish } = await c.db
+              .from("dishes")
+              .select("id,url,image_url,minutes,servings,dish_ingredients(name,quantity,position)")
+              .eq("id", sg.dish_id)
+              .maybeSingle();
+            if (dish) {
+              image = dish.image_url;
+              source = "Rettebanken";
+              url ??= dish.url;
+              minutes ??= dish.minutes;
+              servings ??= dish.servings;
+              if (!ingredients.length)
+                ingredients = ((dish.dish_ingredients as { name: string; quantity: string | null; position: number }[]) ?? [])
+                  .sort((a, b) => a.position - b.position)
+                  .map((i) => ({ name: i.name, quantity: i.quantity }));
+            }
+          }
+          if (url && (!image || !minutes || !servings || !source)) {
+            const p = await fetchPreview(url);
+            if (!("error" in p)) {
+              image ??= p.image;
+              source ??= p.source;
+              minutes ??= p.minutes;
+              servings ??= p.servings;
+              url = p.url;
+              if (!ingredients.length)
+                ingredients = p.ingredients
+                  .map((line) => parseItemLine(line))
+                  .filter((x): x is { name: string; quantity: string | null } => !!x);
+            } else {
+              source ??= new URL(url).hostname.replace(/^www\./, "");
+            }
+          }
+          return {
+            family_id: c.familyId,
+            date,
+            title: sg.title.trim(),
+            recipe_url: url,
+            source,
+            image_url: image,
+            minutes,
+            servings,
+            reason: sg.reason?.trim() || null,
+            ingredients,
+            dish_id: sg.dish_id ?? null,
+            position,
+            created_by: c.member.id,
+          };
+        }),
+      );
+      await c.db.from("meal_suggestions").delete().eq("family_id", c.familyId).eq("date", date);
+      const { error } = await c.db.from("meal_suggestions").insert(rows);
+      if (error) return fail(error.message);
+      const { data: existing } = await c.db
+        .from("meal_entries")
+        .select("title")
+        .eq("family_id", c.familyId)
+        .eq("meal_type", "dinner")
+        .eq("date", date);
+      const taken = ((existing as { title: string }[]) ?? []).map((m) => m.title);
+      return text({
+        date,
+        ...(taken.length
+          ? {
+              warning: `Det står allerede «${taken.join(", ")}» på dagen. Forslagene vises i appen først når den middagen er fjernet (remove_dinner, hvis brukeren vil).`,
+            }
+          : {}),
+        saved: rows.map((r) => ({ title: r.title, source: r.source, minutes: r.minutes, image: !!r.image_url, ingredients: r.ingredients.length })),
+        note: "Forslagene vises nå på dagen i Matplan (Meny). Brukeren velger der.",
       });
     },
   );

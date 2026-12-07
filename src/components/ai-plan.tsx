@@ -16,7 +16,7 @@ export function weekPrompt(monday: Date, planned: number) {
 export function dayPrompt(date: string) {
   const d = fromISO(date);
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
-  return `Foreslå middag til ${day} ${shortDate(d)} med Matplan`;
+  return `Foreslå 3 middager til ${day} ${shortDate(d)} med Matplan, og lagre dem som forslag så jeg kan velge i appen`;
 }
 
 export function AiPlanPanel({ prompt }: { prompt: string }) {

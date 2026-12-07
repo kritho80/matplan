@@ -22,7 +22,8 @@ import {
   weekRangeLabel,
   shortDate,
 } from "@/lib/dates";
-import type { MealEntry } from "@/lib/types";
+import type { MealEntry, MealSuggestion } from "@/lib/types";
+import { DaySuggestions } from "@/components/meal-suggestions";
 
 export default function WeekPage() {
   return (
@@ -33,7 +34,7 @@ export default function WeekPage() {
 }
 
 function WeekPageInner() {
-  const { family } = useFamily();
+  const { family, me } = useFamily();
   const router = useRouter();
   const { uke } = useParams<{ uke: string }>();
   const monday = useMemo(
@@ -56,6 +57,7 @@ function WeekPageInner() {
     meals: MealEntry[];
   } | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<MealSuggestion[]>([]);
 
   const from = toISO(monday);
   const to = toISO(addDays(monday, 6));
@@ -91,6 +93,14 @@ function WeekPageInner() {
       .lte("date", to)
       .order("created_at");
     setMeals((data as MealEntry[]) ?? []);
+    const { data: sug } = await supabase
+      .from("meal_suggestions")
+      .select("*")
+      .eq("family_id", family.id)
+      .gte("date", from)
+      .lte("date", to)
+      .order("position");
+    setSuggestions((sug as MealSuggestion[]) ?? []);
     setLoading(false);
   }, [family.id, from, to]);
 
@@ -113,6 +123,16 @@ function WeekPageInner() {
         },
         () => load(),
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "meal_suggestions",
+          filter: `family_id=eq.${family.id}`,
+        },
+        () => load(),
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
@@ -129,9 +149,10 @@ function WeekPageInner() {
           date: d,
           iso,
           meals: meals.filter((m) => m.date === iso),
+          suggestions: suggestions.filter((s) => s.date === iso),
         };
       }),
-    [monday, meals],
+    [monday, meals, suggestions],
   );
 
   async function moveTo(iso: string, others: MealEntry[]) {
@@ -295,7 +316,18 @@ function WeekPageInner() {
                   </span>
                 </button>
               ))}
-              {day.meals.length === 0 && (
+              {day.meals.length === 0 && day.suggestions.length > 0 && (
+                <DaySuggestions
+                  suggestions={day.suggestions}
+                  memberId={me.id}
+                  onChanged={() => {
+                    load();
+                    reloadWeek();
+                  }}
+                  onAddOwn={() => setEditing({ date: day.iso, meal: null })}
+                />
+              )}
+              {day.meals.length === 0 && day.suggestions.length === 0 && (
                 <button
                   className="w-full px-4 py-3 text-left text-stone-400 active:bg-stone-50"
                   onClick={() => setEditing({ date: day.iso, meal: null })}

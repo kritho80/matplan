@@ -38,9 +38,7 @@ export function safeUrl(raw: string, base?: URL): URL | null {
   }
 }
 
-export async function fetchRecipe(
-  raw: string,
-): Promise<ImportedRecipe | { error: string; status: number }> {
+async function fetchHtml(raw: string): Promise<{ html: string; url: URL } | { error: string; status: number }> {
   const url = safeUrl(raw);
   if (!url) return { error: "Lenken ser ikke riktig ut.", status: 400 };
   let res: Response;
@@ -55,7 +53,56 @@ export async function fetchRecipe(
   }
   if (!res.ok) return { error: `Siden svarte ${res.status}.`, status: 502 };
   const html = (await res.text()).slice(0, MAX_HTML);
-  return parseRecipeHtml(html, safeUrl(res.url) ?? url);
+  return { html, url: safeUrl(res.url) ?? url };
+}
+
+export async function fetchRecipe(
+  raw: string,
+): Promise<ImportedRecipe | { error: string; status: number }> {
+  const page = await fetchHtml(raw);
+  if ("error" in page) return page;
+  return parseRecipeHtml(page.html, page.url);
+}
+
+export type RecipePreview = {
+  title: string | null;
+  url: string;
+  image: string | null;
+  minutes: number | null;
+  servings: number | null;
+  source: string;
+  ingredients: string[];
+};
+
+/** Tittel, bilde og tid til et forslagskort: fra schema.org/Recipe om den finnes, ellers OpenGraph. */
+export async function fetchPreview(raw: string): Promise<RecipePreview | { error: string; status: number }> {
+  const page = await fetchHtml(raw);
+  if ("error" in page) return page;
+  const r = parseRecipeHtml(page.html, page.url);
+  const siteName = meta(page.html, "og:site_name");
+  const source = siteName ?? page.url.hostname.replace(/^www\./, "");
+  if (!("error" in r)) return { ...r, title: r.name, source };
+  const img = meta(page.html, "og:image");
+  return {
+    title: meta(page.html, "og:title"),
+    url: page.url.toString(),
+    image: img ? (safeUrl(img, page.url)?.toString() ?? null) : null,
+    minutes: null,
+    servings: null,
+    source,
+    ingredients: [],
+  };
+}
+
+function meta(html: string, prop: string): string | null {
+  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+    const p = tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (p?.toLowerCase() !== prop) continue;
+    const c = tag.match(/content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i);
+    const v = clean(c?.[1] ?? c?.[2] ?? "");
+    if (v) return v;
+  }
+  return null;
 }
 
 export function parseRecipeHtml(
