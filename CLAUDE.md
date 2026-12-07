@@ -37,6 +37,7 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - AI-forslag for én dag: verktøyet `suggest_dinners` lagrer i `meal_suggestions` bare tittel, lenke, kilde, begrunnelse og ev. `dish_id`. Appen viser kort på tomme dager i `/meny/[uke]` (`DaySuggestions`); bilde/tid hentes live via `/api/recipes/preview` (lagres ikke). «Velg» henter ingrediensene (rettebanken eller lenken), lager middagen og sletter dagens forslag (`src/lib/meal-suggestions.ts`).
 - Retter fra lenke lagres som favoritt: `dishes.link_only = true`, bare navn, lenke, kategori (og stjerner) – ingen `dish_ingredients`. Ingrediensene hentes fra siden når retten velges (meal-sheet `pick()`, `chooseSuggestion()`, MCP `saveDinner()`).
 - Prinsipp (Thomas): lagre minst mulig fra oppskriftssider. Aldri fremgangsmåte/tekst, og bilder fra lenker kopieres ikke til Storage – de vises fra kildesiden. Ingredienslinjer som varer er greit.
+- Familiens faste regler for planlegging: fritekst i `families.settings.planning_notes` (Familie → Planlegging, admin endrer). `planningNotes()`/`fixedDays()` i `src/lib/planning-notes.ts`. Brukes i MCP-konteksten, i promptteksten («Planlegg med AI») og i ✨-forslagene («taco hver fredag»).
 - Nye verktøy legges i `createMatplanServer()`. Handlelisten fylles ikke av seg selv: `add_week_to_shopping_list` bruker `syncWeek()`.
 
 ## Mobil først

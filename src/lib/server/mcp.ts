@@ -1,5 +1,6 @@
 import "server-only";
 
+import { planningNotes } from "@/lib/planning-notes";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -49,8 +50,9 @@ Slik fungerer det:
 - Ingredienser familien vanligvis har (basisvarer som salt, pepper, olje, ris) merkes «har» og havner ikke som noe å kjøpe.
 
 Planlegge middager:
-1. Kall get_planning_context først. Den har medlemmenes allergier, diett, liker og liker ikke, middager som er planlagt og spist nylig, familiens rettebank og basisvarer.
+1. Kall get_planning_context først. Den har familiens faste regler (family.planning_notes), medlemmenes allergier, diett, liker og liker ikke, middager som er planlagt og spist nylig, familiens rettebank og basisvarer.
 2. Harde regler: aldri noe som strider mot en allergi eller diett. Unngå det noen ikke liker. Ikke gjenta middager fra de siste to ukene.
+   Følg familiens faste regler i family.planning_notes (f.eks. «taco hver fredag», «fisk 2 ganger i uken») – de gjelder alle planer og forslag.
    Familien gir retter 1–5 stjerner (stars i konteksten). Ikke foreslå retter med snitt under 2,5. Ta gjerne med en eller to favoritter (4 eller mer) i uka når de ikke er servert de siste to ukene.
 3. Varier hovedingrediens (kjøtt, kylling, fisk, vegetar, pasta …) og ikke samme kategori to dager på rad. Bruk gjerne retter fra rettebanken (dish_id) som familien har laget før, og finn nye oppskrifter på norske oppskriftssider (matprat.no, godt.no, tine.no, meny.no). Les en oppskrift med get_web_recipe før du legger den inn.
 4. Vis forslaget som en kort liste (ukedag og dato – middag – kilde – hvorfor) og spør om endringer før du lagrer.
@@ -326,7 +328,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const end = to ?? toISO(addDays(fromISO(t), 21));
       const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week, ratings] =
         await Promise.all([
-          c.db.from("families").select("id,name,default_servings").eq("id", c.familyId).single(),
+          c.db.from("families").select("id,name,default_servings,settings").eq("id", c.familyId).single(),
           c.db.from("family_members").select("*").eq("family_id", c.familyId).order("created_at"),
           c.db
             .from("meal_entries")
@@ -367,7 +369,14 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       return text({
         today: t,
         me: { id: c.member.id, name: c.member.display_name },
-        family: family,
+        family: family
+          ? {
+              id: family.id,
+              name: family.name,
+              default_servings: family.default_servings,
+              planning_notes: planningNotes(family) || null,
+            }
+          : null,
         members: ((members as Member[]) ?? []).map((m) => ({
           name: m.display_name,
           role: m.role,

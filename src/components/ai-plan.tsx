@@ -6,17 +6,27 @@ import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, isoWeek, shortDate, weekRangeLabel } from "@/lib/dates";
 
 /** Ferdig tekst til familiens egen AI (Claude/ChatGPT med Matplan koblet til). */
-export function weekPrompt(monday: Date, planned: number) {
-  const week = `uke ${isoWeek(monday)} (${weekRangeLabel(monday)})`;
-  return planned > 0
-    ? `Foreslå middager til de ledige dagene i ${week} med Matplan, og legg uken i handlelisten når vi er enige`
-    : `Foreslå middager for ${week} med Matplan, og legg uken i handlelisten når vi er enige`;
+function withNotes(prompt: string, notes?: string) {
+  return notes ? `${prompt}. Følg familiens faste regler: ${notes.replace(/\s+/g, " ")}` : prompt;
 }
 
-export function dayPrompt(date: string) {
+export function weekPrompt(monday: Date, planned: number, notes?: string) {
+  const week = `uke ${isoWeek(monday)} (${weekRangeLabel(monday)})`;
+  return withNotes(
+    planned > 0
+      ? `Foreslå middager til de ledige dagene i ${week} med Matplan, og legg uken i handlelisten når vi er enige`
+      : `Foreslå middager for ${week} med Matplan, og legg uken i handlelisten når vi er enige`,
+    notes,
+  );
+}
+
+export function dayPrompt(date: string, notes?: string) {
   const d = fromISO(date);
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
-  return `Foreslå 3 middager til ${day} ${shortDate(d)} med Matplan, og lagre dem som forslag så jeg kan velge i appen`;
+  return withNotes(
+    `Foreslå 3 middager til ${day} ${shortDate(d)} med Matplan, og lagre dem som forslag så jeg kan velge i appen`,
+    notes,
+  );
 }
 
 export function AiPlanPanel({ prompt }: { prompt: string }) {

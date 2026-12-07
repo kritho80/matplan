@@ -6,6 +6,7 @@ import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
 import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
+import { planningNotes } from "@/lib/planning-notes";
 import { computeWeek, type WeekMeal } from "@/lib/week-sync";
 import { dishEmoji } from "@/lib/dish-categories";
 import {
@@ -213,7 +214,7 @@ export default function WeeksPage() {
               )}
               {!past && planned < 7 && (
                 <div className="mt-3">
-                  <AiPlanButton prompt={weekPrompt(monday, planned)} />
+                  <AiPlanButton prompt={weekPrompt(monday, planned, planningNotes(family))} />
                 </div>
               )}
             </section>

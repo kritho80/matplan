@@ -11,6 +11,7 @@ import { Sheet } from "@/components/sheet";
 import { dishEmoji } from "@/lib/dish-categories";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
 import { AiPlanButton, dayPrompt, weekPrompt } from "@/components/ai-plan";
+import { planningNotes } from "@/lib/planning-notes";
 import { computeWeek } from "@/lib/week-sync";
 import {
   WEEKDAYS,
@@ -244,7 +245,7 @@ function WeekPageInner() {
       )}
       {planned < 7 && to >= today && (
         <div className="mx-4 mb-3">
-          <AiPlanButton prompt={weekPrompt(monday, planned)} />
+          <AiPlanButton prompt={weekPrompt(monday, planned, planningNotes(family))} />
         </div>
       )}
       {notice && (
@@ -350,7 +351,7 @@ function WeekPageInner() {
                   </button>
                   {!past && (
                     <AiPlanButton
-                      prompt={dayPrompt(day.iso)}
+                      prompt={dayPrompt(day.iso, planningNotes(family))}
                       label="✨ Forslag fra AI"
                       className="mr-2 min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-brand-700 active:bg-brand-50"
                     />

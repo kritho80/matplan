@@ -1,4 +1,5 @@
 import { addDays, fromISO, toISO } from "@/lib/dates";
+import { fixedDays } from "@/lib/planning-notes";
 import { formatAvg, summarize } from "@/lib/ratings";
 import type { DishRating } from "@/lib/types";
 import {
@@ -65,6 +66,7 @@ export function suggestDishes({
   exclude = new Set<string>(),
   count = 3,
   ratings = [],
+  notes = "",
 }: {
   dishes: Dish[];
   date: string;
@@ -75,7 +77,10 @@ export function suggestDishes({
   count?: number;
   /** Familiens stjerner: høyt snitt løftes opp, 1–2 stjerner foreslås ikke */
   ratings?: DishRating[];
+  /** Familiens faste regler (fritekst), f.eks. «taco hver fredag» */
+  notes?: string;
 }): Suggestion[] {
+  const fixed = fixedDays(notes)[(fromISO(date).getDay() + 6) % 7] ?? [];
   const d0 = fromISO(date);
   const from = toISO(addDays(d0, -RECENT_DAYS));
   const to = toISO(addDays(d0, RECENT_DAYS));
@@ -133,9 +138,13 @@ export function suggestDishes({
     let score = Math.log2(1 + (d.times_used ?? 0)) + Math.random() * 1.5;
     if (liked) score += 2;
     if (stars !== null) score += (stars - 3) * 1.5;
+    const rule = fixed.find((w) => text.includes(w) || cat === w);
+    if (rule) score += 6;
     if (d.family_id === familyId) score += 0.5;
     if (cat && neighbours.has(cat)) score -= 3;
-    const reason = stars !== null && stars >= 4
+    const reason = rule
+      ? `Fast: ${rule} denne dagen`
+      : stars !== null && stars >= 4
       ? `★ ${formatAvg(stars)} hos dere`
       : liked
       ? `Noen liker ${liked}`

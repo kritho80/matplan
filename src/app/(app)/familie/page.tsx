@@ -9,6 +9,7 @@ import { MemberSheet } from "@/components/member-sheet";
 import { SetPin } from "@/components/set-pin";
 import { QRCodeSVG } from "qrcode.react";
 import { StaplesEditor } from "@/components/staples-editor";
+import { planningNotes } from "@/lib/planning-notes";
 import { Connections } from "@/components/connections";
 import { ROLE_LABEL, type Member } from "@/lib/types";
 
@@ -36,6 +37,8 @@ function FamilyPageInner() {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [familyName, setFamilyName] = useState(family.name);
   const [servings, setServings] = useState(family.default_servings);
+  const [notes, setNotes] = useState(planningNotes(family));
+  const [notesSaved, setNotesSaved] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
   const loadInvites = useCallback(async () => {
@@ -58,6 +61,17 @@ function FamilyPageInner() {
   async function saveFamily() {
     if (familyName.trim() === family.name && servings === family.default_servings) return;
     await getSupabase().from("families").update({ name: familyName.trim(), default_servings: servings }).eq("id", family.id);
+    reload();
+  }
+
+  async function saveNotes() {
+    if (notes.trim() === planningNotes(family)) return;
+    await getSupabase()
+      .from("families")
+      .update({ settings: { ...family.settings, planning_notes: notes.trim() } })
+      .eq("id", family.id);
+    setNotesSaved(true);
+    setTimeout(() => setNotesSaved(false), 2000);
     reload();
   }
 
@@ -217,6 +231,31 @@ function FamilyPageInner() {
                 onBlur={saveFamily}
               />
             </div>
+          </div>
+        </section>
+
+        <section id="planlegging">
+          <h2 className="mb-2 font-semibold">Planlegging</h2>
+          <div className="card space-y-2 p-4">
+            <label className="label" htmlFor="pnotes">
+              Faste regler og ønsker for hele familien
+            </label>
+            <textarea
+              id="pnotes"
+              className="input min-h-28"
+              disabled={!isAdmin}
+              placeholder={"F.eks.\nTaco hver fredag\nFisk 2 ganger i uken\nRaske middager på hverdager (under 30 min)"}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              onBlur={saveNotes}
+              maxLength={2000}
+            />
+            <p className="text-xs text-stone-500">
+              {notesSaved
+                ? "Lagret ✓"
+                : "Brukes når AI-en planlegger middager, og i ✨-forslagene (f.eks. «taco hver fredag»)."}
+              {!isAdmin && " Bare administrator kan endre."}
+            </p>
           </div>
         </section>
 

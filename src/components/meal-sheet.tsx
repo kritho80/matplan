@@ -4,6 +4,7 @@ import { StarRating, useRatings } from "@/components/star-rating";
 import { RecipeLinkCard } from "@/components/recipe-link-card";
 import { isHttpUrl } from "@/lib/link-preview";
 import { AiPlanPanel, dayPrompt } from "@/components/ai-plan";
+import { planningNotes } from "@/lib/planning-notes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase/client";
@@ -198,6 +199,7 @@ function MealForm({
       familyId: family.id,
       exclude,
       ratings,
+      notes: planningNotes(family),
     });
     // Gått tom: begynn på nytt
     if (!list.length && exclude.size) {
@@ -209,6 +211,7 @@ function MealForm({
         members,
         familyId: family.id,
         ratings,
+        notes: planningNotes(family),
       });
     }
     setShownIdeas(exclude);
@@ -509,7 +512,7 @@ function MealForm({
             >
               🤖 Spør AI-en din i stedet
             </button>
-            {askAi && <AiPlanPanel prompt={dayPrompt(date)} />}
+            {askAi && <AiPlanPanel prompt={dayPrompt(date, planningNotes(family))} />}
           </div>
         )}
         {showSuggestions && suggestions.length > 0 && (
