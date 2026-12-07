@@ -7,6 +7,9 @@ import { dishEmoji, guessDishCategory } from "@/lib/dish-categories";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, addDays, fromISO, shortDate, toISO } from "@/lib/dates";
+import { RecipeImportButton } from "@/components/recipe-import-button";
+import { recipeDrafts } from "@/lib/recipes";
+import { importDishImage } from "@/lib/images";
 import { suggestDishes, type NearbyMeal, type Suggestion } from "@/lib/suggest";
 import {
   DISH_KIND_LABEL,
@@ -160,6 +163,9 @@ function MealForm({
     ).slice(0, 8);
   }, [dishes, title, selected, family.id]);
 
+  // Bilde hentet fra en oppskriftslenke (lagres på retten hvis den legges i Retter)
+  const [importedImage, setImportedImage] = useState<string | null>(null);
+
   // ✨ Forslag fra rettebanken
   const [ideas, setIdeas] = useState<Suggestion[] | null>(null);
   const [shownIdeas, setShownIdeas] = useState<Set<string>>(new Set());
@@ -274,6 +280,7 @@ function MealForm({
           kind: bankKind,
           url: recipeUrl.trim() || null,
           servings,
+          image_url: importedImage,
           category: guessDishCategory(
             title,
             lines.map((l) => l.name),
@@ -292,16 +299,14 @@ function MealForm({
           product_id: l.product_id ?? null,
         }));
       if (ingredients.length) {
-        const { error: e2 } = await supabase
-          .from("dish_ingredients")
-          .insert(
-            ingredients.map((i, position) => ({
-              ...i,
-              position,
-              dish_id: dish.id,
-              family_id: family.id,
-            })),
-          );
+        const { error: e2 } = await supabase.from("dish_ingredients").insert(
+          ingredients.map((i, position) => ({
+            ...i,
+            position,
+            dish_id: dish.id,
+            family_id: family.id,
+          })),
+        );
         if (e2) return fail(e2.message);
       }
       await supabase
@@ -563,6 +568,28 @@ function MealForm({
             value={recipeUrl}
             onChange={(e) => setRecipeUrl(e.target.value)}
           />
+          {!selected && (
+            <RecipeImportButton
+              url={recipeUrl}
+              onImported={async (r) => {
+                setTitle(r.name);
+                setRecipeUrl(r.url);
+                if (r.servings) setServings(r.servings);
+                setLines((prev) => [
+                  ...prev.filter((l) => !l.fromImport),
+                  ...recipeDrafts(r).map((d) => ({ ...d, fromImport: true })),
+                ]);
+                if (!meal?.dish_id) {
+                  setSaveToBank(true);
+                  setBankKind("recipe");
+                }
+                if (r.image) {
+                  const img = await importDishImage(family.id, r.image);
+                  if ("url" in img) setImportedImage(img.url);
+                }
+              }}
+            />
+          )}
         </div>
         <div>
           <label className="label" htmlFor="servings">

@@ -94,6 +94,8 @@ export type IngredientDraft = Pick<DishIngredient, "name" | "quantity" | "pantry
   product?: Product | null;
   /** Satt når linjen er lagret på middagen fra før. */
   ingredientId?: string;
+  /** Linjen kom fra en importert oppskriftslenke (byttes ut ved ny import). */
+  fromImport?: boolean;
   /** Linjen kom fra valgt rett (fjernes hvis retten velges bort). */
   fromDish?: string;
   /** Allerede sjekket mot basisvarene (så «Har» ikke settes på nytt etter at du har endret den). */
