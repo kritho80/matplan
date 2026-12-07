@@ -32,7 +32,8 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - `src/app/api/mcp/route.ts`: MCP-server (Streamable HTTP, uten tilstand) med verktøyene i `src/lib/server/mcp.ts`. Hver forespørsel kjører med brukerens OAuth-token mot Supabase, så RLS gjelder som i appen.
 - Innlogging: Supabase Auth sin OAuth 2.1-server (slås på i dashboardet, Authentication → OAuth Server, godkjenningssti `/oauth/consent`). Metadata: `/.well-known/oauth-protected-resource`. Godkjenningssiden er `src/app/oauth/consent/page.tsx`.
 - Familie → Tilkoblinger viser adressen og tilkoblede apper (`listGrants`/`revokeGrant`).
-- AI-forslag for én dag: verktøyet `suggest_dinners` lagrer i `meal_suggestions` (lenke + metadata, bilde/tid fra schema.org eller OpenGraph via `fetchPreview()`). Appen viser kort på tomme dager i `/meny/[uke]` (`DaySuggestions`); «Velg» lager middagen og sletter dagens forslag (`src/lib/meal-suggestions.ts`).
+- AI-forslag for én dag: verktøyet `suggest_dinners` lagrer i `meal_suggestions` bare tittel, lenke, kilde, begrunnelse og ev. `dish_id`. Appen viser kort på tomme dager i `/meny/[uke]` (`DaySuggestions`); bilde/tid hentes live via `/api/recipes/preview` (lagres ikke). «Velg» henter ingrediensene (rettebanken eller lenken), lager middagen og sletter dagens forslag (`src/lib/meal-suggestions.ts`).
+- Prinsipp (Thomas): lagre minst mulig fra oppskriftssider. Aldri fremgangsmåte/tekst, og bilder fra lenker kopieres ikke til Storage – de vises fra kildesiden. Ingredienslinjer som varer er greit.
 - Nye verktøy legges i `createMatplanServer()`. Handlelisten fylles ikke av seg selv: `add_week_to_shopping_list` bruker `syncWeek()`.
 
 ## Mobil først

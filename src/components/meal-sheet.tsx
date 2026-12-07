@@ -10,7 +10,6 @@ import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, addDays, fromISO, shortDate, toISO } from "@/lib/dates";
 import { RecipeImportButton } from "@/components/recipe-import-button";
 import { recipeDrafts } from "@/lib/recipes";
-import { importDishImage } from "@/lib/images";
 import { suggestDishes, type NearbyMeal, type Suggestion } from "@/lib/suggest";
 import {
   DISH_KIND_LABEL,
@@ -165,7 +164,6 @@ function MealForm({
   }, [dishes, title, selected, family.id]);
 
   // Bilde hentet fra en oppskriftslenke (lagres på retten hvis den legges i Retter)
-  const [importedImage, setImportedImage] = useState<string | null>(null);
   const [importedMinutes, setImportedMinutes] = useState<number | null>(null);
   const [askAi, setAskAi] = useState(false);
 
@@ -283,7 +281,6 @@ function MealForm({
           kind: bankKind,
           url: recipeUrl.trim() || null,
           servings,
-          image_url: importedImage,
           minutes: importedMinutes,
           category: guessDishCategory(
             title,
@@ -596,10 +593,6 @@ function MealForm({
                 if (!meal?.dish_id) {
                   setSaveToBank(true);
                   setBankKind("recipe");
-                }
-                if (r.image) {
-                  const img = await importDishImage(family.id, r.image);
-                  if ("url" in img) setImportedImage(img.url);
                 }
               }}
             />

@@ -58,6 +58,7 @@ function WeekPageInner() {
   } | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<MealSuggestion[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const from = toISO(monday);
   const to = toISO(addDays(monday, 6));
@@ -242,6 +243,11 @@ function WeekPageInner() {
           <AiPlanButton prompt={weekPrompt(monday, planned)} />
         </div>
       )}
+      {notice && (
+        <p className="mx-4 mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800" onClick={() => setNotice(null)}>
+          {notice}
+        </p>
+      )}
       {moveError && (
         <p className="px-4 pb-2 text-sm text-red-600">{moveError}</p>
       )}
@@ -320,7 +326,8 @@ function WeekPageInner() {
                 <DaySuggestions
                   suggestions={day.suggestions}
                   memberId={me.id}
-                  onChanged={() => {
+                  onChanged={(note) => {
+                    setNotice(note ?? null);
                     load();
                     reloadWeek();
                   }}

@@ -9,7 +9,6 @@ import { ProductThumb } from "@/components/product-thumb";
 import { DishImageInput } from "@/components/dish-image-input";
 import { RecipeImportButton } from "@/components/recipe-import-button";
 import { recipeDrafts } from "@/lib/recipes";
-import { importDishImage } from "@/lib/images";
 import { copyDishToFamily, toDraft, type IngredientDraft } from "@/lib/dishes";
 import { DISH_CATEGORIES, guessDishCategory, isDishCategory, type DishCategoryId } from "@/lib/dish-categories";
 import { DISH_KIND_LABEL, type Dish, type DishKind, type DishVisibility } from "@/lib/types";
@@ -262,10 +261,6 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
               if (r.servings) setServings(r.servings);
               if (r.minutes) setMinutes(String(r.minutes));
               setIngredients(recipeDrafts(r));
-              if (!imageUrl && r.image) {
-                const img = await importDishImage(family.id, r.image);
-                if ("url" in img) setImageUrl(img.url);
-              }
             }}
           />
         </div>
