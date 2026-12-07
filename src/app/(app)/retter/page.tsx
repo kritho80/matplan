@@ -1,5 +1,8 @@
 "use client";
 
+import { DishThumb } from "@/components/recipe-link-card";
+import { RatingBadge, useRatings } from "@/components/star-rating";
+import { summarize } from "@/lib/ratings";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dishEmoji } from "@/lib/dish-categories";
 import { useFamily } from "@/components/family-provider";
@@ -13,6 +16,7 @@ type Source = "mine" | "shared";
 
 export default function DishesPage() {
   const { family } = useFamily();
+  const { ratings } = useRatings();
   const [mine, setMine] = useState<Dish[]>([]);
   const [shared, setShared] = useState<Dish[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,19 +109,21 @@ export default function DishesPage() {
             return (
               <li key={d.id}>
                 <button className="card flex w-full items-start gap-3 p-4 text-left active:bg-stone-50" onClick={() => setEditing(d)}>
-                  {d.image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={d.image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" loading="lazy" />
-                  ) : (
-                    <span
-                      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-xl ${
-                        d.kind === "ready_meal" ? "bg-amber-100" : "bg-brand-100"
-                      }`}
-                      aria-hidden
-                    >
-                      {dishEmoji(d.category, d.name, ingr.map((i) => i.name)) ?? (d.kind === "ready_meal" ? "📦" : "🍳")}
-                    </span>
-                  )}
+                  <DishThumb
+                    image={d.image_url}
+                    url={d.url}
+                    className="h-14 w-14 rounded-xl"
+                    fallback={
+                      <span
+                        className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-xl ${
+                          d.kind === "ready_meal" ? "bg-amber-100" : "bg-brand-100"
+                        }`}
+                        aria-hidden
+                      >
+                        {dishEmoji(d.category, d.name, ingr.map((i) => i.name)) ?? (d.kind === "ready_meal" ? "📦" : "🍳")}
+                      </span>
+                    }
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">
                       {d.name}
@@ -125,6 +131,8 @@ export default function DishesPage() {
                       {alreadyCopied && <span className="ml-2 text-xs font-normal text-brand-700">✓ Kopiert</span>}
                     </span>
                     <span className="block truncate text-sm text-stone-500">
+                      <RatingBadge ratings={ratings} k={{ dishId: d.id, url: d.url }} />
+                      {summarize(ratings, { dishId: d.id, url: d.url }).avg ? " · " : ""}
                       {DISH_KIND_LABEL[d.kind]}
                       {d.minutes && ` · ⏱ ${d.minutes} min`}
                       {ingr.length > 0 && ` · ${ingr.length} varer`}

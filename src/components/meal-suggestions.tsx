@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { chooseSuggestion, clearSuggestions, loadPreview, type LinkPreview } from "@/lib/meal-suggestions";
+import { useState } from "react";
+import { chooseSuggestion, clearSuggestions } from "@/lib/meal-suggestions";
+import { useLinkPreview } from "@/lib/link-preview";
 import { dishEmoji } from "@/lib/dish-categories";
 import type { MealSuggestion } from "@/lib/types";
 
@@ -60,15 +61,7 @@ export function DaySuggestions({
 
 function SuggestionCard({ s, busy, onChoose }: { s: MealSuggestion; busy: string | null; onChoose: () => void }) {
   // Bilde, tid og porsjoner hentes fra oppskriftssiden når kortet vises – vi lagrer dem ikke
-  const [preview, setPreview] = useState<LinkPreview | null>(null);
-  useEffect(() => {
-    if (!s.recipe_url) return;
-    let alive = true;
-    loadPreview(s.recipe_url).then((p) => alive && setPreview(p));
-    return () => {
-      alive = false;
-    };
-  }, [s.recipe_url]);
+  const preview = useLinkPreview(s.recipe_url);
 
   const source = s.source === "Rettebanken" ? s.source : (preview?.source ?? s.source);
   const meta = [source, preview?.minutes && `${preview.minutes} min`, preview?.servings && `${preview.servings} pers`]

@@ -1,4 +1,6 @@
 import { addDays, fromISO, toISO } from "@/lib/dates";
+import { formatAvg, summarize } from "@/lib/ratings";
+import type { DishRating } from "@/lib/types";
 import {
   guessDishCategory,
   isDishCategory,
@@ -62,6 +64,7 @@ export function suggestDishes({
   familyId,
   exclude = new Set<string>(),
   count = 3,
+  ratings = [],
 }: {
   dishes: Dish[];
   date: string;
@@ -70,6 +73,8 @@ export function suggestDishes({
   familyId: string;
   exclude?: Set<string>;
   count?: number;
+  /** Familiens stjerner: høyt snitt løftes opp, 1–2 stjerner foreslås ikke */
+  ratings?: DishRating[];
 }): Suggestion[] {
   const d0 = fromISO(date);
   const from = toISO(addDays(d0, -RECENT_DAYS));
@@ -123,11 +128,16 @@ export function suggestDishes({
       (d.dish_ingredients ?? []).map((i) => i.name),
     );
     const liked = likes.find((w) => text.includes(w));
+    const stars = summarize(ratings, { dishId: d.id, url: d.url }).avg;
+    if (stars !== null && stars < 2.5) continue;
     let score = Math.log2(1 + (d.times_used ?? 0)) + Math.random() * 1.5;
     if (liked) score += 2;
+    if (stars !== null) score += (stars - 3) * 1.5;
     if (d.family_id === familyId) score += 0.5;
     if (cat && neighbours.has(cat)) score -= 3;
-    const reason = liked
+    const reason = stars !== null && stars >= 4
+      ? `★ ${formatAvg(stars)} hos dere`
+      : liked
       ? `Noen liker ${liked}`
       : d.times_used >= 3
         ? `Laget ${d.times_used} ganger`

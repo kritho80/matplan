@@ -27,6 +27,8 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Butikkategorier: `src/lib/categories.ts` (id-er i butikkrekkefølge + `guessCategory()` ut fra navn/produktkategori). `products.category` og `shopping_items.category` lagrer kategori-id-en.
 - Basisvarer: `family_staples` per husstand. Global standardliste = `products.staple_default` (generelle varer). `ensure_family_staples(fid)` kopierer standardlisten inn første gang (flagg i `families.settings.staples_initialized`). Ingredienser som matcher (`isStaple()` i `src/lib/staples.ts`) merkes «Har» når de legges på en middag.
 - Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
+- Stjerner: `dish_ratings` (1–5 per medlem) på `dish_id` eller `recipe_url` (middager fra lenke). `summarize()` i `src/lib/ratings.ts` slår sammen rett + lenken dens. Brukes i forslag (`suggest.ts`) og MCP-konteksten. `StarRating`/`RatingBadge`/`useRatings` i `src/components/star-rating.tsx`.
+- Bilde/kilde fra lenke: `RecipeLinkCard` og `DishThumb` (`src/components/recipe-link-card.tsx`) henter forhåndsvisning live via `useLinkPreview()`.
 
 ## Tilkobling for egen Claude (MCP)
 - `src/app/api/mcp/route.ts`: MCP-server (Streamable HTTP, uten tilstand) med verktøyene i `src/lib/server/mcp.ts`. Hver forespørsel kjører med brukerens OAuth-token mot Supabase, så RLS gjelder som i appen.

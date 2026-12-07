@@ -179,3 +179,14 @@ export type MealSuggestion = {
   position: number;
   created_at: string;
 };
+
+/** Stjerner (1–5) fra et familiemedlem på en rett i banken (dish_id) eller en oppskriftslenke (recipe_url). */
+export type DishRating = {
+  id: string;
+  family_id: string;
+  member_id: string;
+  dish_id: string | null;
+  recipe_url: string | null;
+  rating: number;
+  updated_at: string;
+};

@@ -3,6 +3,7 @@
 
 import { useRef, useState } from "react";
 import { importDishImage, uploadDishImage } from "@/lib/images";
+import { isHttpUrl, useLinkPreview } from "@/lib/link-preview";
 
 /** Bilde av retten: ta bilde / velg fra telefonen, eller lim inn en lenke (bilde eller oppskriftsside). */
 export function DishImageInput({
@@ -48,7 +49,9 @@ export function DishImageInput({
     }
   }
 
-  const canUseRecipe = !!recipeUrl?.trim() && /^https?:\/\//i.test(recipeUrl.trim());
+  const canUseRecipe = isHttpUrl(recipeUrl);
+  // Uten eget bilde vises bildet fra oppskriftssiden (hentes ved visning, lagres ikke)
+  const preview = useLinkPreview(!value && canUseRecipe ? recipeUrl!.trim() : null);
 
   return (
     <div className="space-y-2">
@@ -63,6 +66,13 @@ export function DishImageInput({
             Fjern
           </button>
         </div>
+      ) : canUseRecipe && preview?.image ? (
+        <img
+          src={preview.image}
+          alt="Bilde fra oppskriften"
+          className="aspect-[4/3] w-full rounded-xl bg-stone-100 object-cover"
+          referrerPolicy="no-referrer"
+        />
       ) : (
         <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl border-2 border-dashed border-stone-200 text-4xl text-stone-300">
           {busy ? <span className="text-sm text-stone-500">{busy}</span> : "🍽"}
@@ -78,10 +88,10 @@ export function DishImageInput({
           🔗 Lim inn lenke
         </button>
       </div>
-      {!value && canUseRecipe && !linkOpen && (
-        <button type="button" className="text-sm font-medium text-brand-700" onClick={() => fromLink(recipeUrl!)} disabled={!!busy}>
-          Hent bilde fra oppskriftslenken
-        </button>
+      {!value && canUseRecipe && preview?.image && (
+        <p className="text-xs text-stone-500">
+          Bildet vises fra {preview.source} og lagres ikke hos oss. Ta et eget bilde for å bruke det i stedet.
+        </p>
       )}
       {linkOpen && (
         <div className="flex gap-2">
@@ -90,7 +100,7 @@ export function DishImageInput({
             type="url"
             inputMode="url"
             autoFocus
-            placeholder="Lenke til bilde eller oppskrift"
+            placeholder="Lenke til et bilde"
             value={link}
             onChange={(e) => setLink(e.target.value)}
             onKeyDown={(e) => {

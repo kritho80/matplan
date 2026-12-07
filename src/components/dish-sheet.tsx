@@ -1,5 +1,8 @@
 "use client";
 
+import { RecipeLinkCard } from "@/components/recipe-link-card";
+import { StarRating } from "@/components/star-rating";
+import { hostOf } from "@/lib/link-preview";
 import { useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -84,10 +87,15 @@ function SharedDishView({
 
   return (
     <div className="space-y-4">
-      {dish.image_url && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={dish.image_url} alt={dish.name} className="aspect-[4/3] w-full rounded-xl object-cover" />
+      {dish.url ? (
+        <RecipeLinkCard url={dish.url} image={dish.image_url} />
+      ) : (
+        dish.image_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={dish.image_url} alt={dish.name} className="aspect-[4/3] w-full rounded-xl object-cover" />
+        )
       )}
+      <StarRating k={{ dishId: dish.id, url: dish.url }} />
       <div className="flex flex-wrap gap-2 text-sm">
         <span className="chip">{DISH_KIND_LABEL[dish.kind]}</span>
         <span className="chip">🌍 Fellesbanken</span>
@@ -95,11 +103,6 @@ function SharedDishView({
         {dish.minutes && <span className="chip">⏱ {dish.minutes} min</span>}
         {dish.times_used > 0 && <span className="chip">Brukt {dish.times_used} ganger</span>}
       </div>
-      {dish.url && (
-        <a href={dish.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-brand-700 underline">
-          {dish.url}
-        </a>
-      )}
       {ingr.length > 0 && (
         <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 text-sm">
           {ingr.map((i) => (
@@ -220,6 +223,16 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
 
   return (
     <form onSubmit={save} className="space-y-4">
+      {dish && (
+        <div className="space-y-2">
+          <StarRating k={{ dishId: dish.id, url: dish.url }} />
+          {dish.url && (
+            <a href={dish.url} target="_blank" rel="noreferrer" className="btn-secondary w-full text-sm">
+              Åpne oppskrift på {hostOf(dish.url)} ↗
+            </a>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
         {(["recipe", "ready_meal"] as const).map((k) => (
           <button

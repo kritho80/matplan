@@ -85,25 +85,3 @@ export async function clearSuggestions(familyId: string, date: string): Promise<
     .eq("date", date);
   return error?.message ?? null;
 }
-
-export type LinkPreview = {
-  title: string | null;
-  image: string | null;
-  source: string;
-  minutes: number | null;
-  servings: number | null;
-};
-
-const previews = new Map<string, Promise<LinkPreview | null>>();
-
-/** Forhåndsvisning av en lenke, hentet fra siden ved visning (lagres ikke, bare i minnet i økten). */
-export function loadPreview(url: string): Promise<LinkPreview | null> {
-  let p = previews.get(url);
-  if (!p) {
-    p = fetch(`/api/recipes/preview?url=${encodeURIComponent(url)}`)
-      .then((r) => (r.ok ? (r.json() as Promise<LinkPreview>) : null))
-      .catch(() => null);
-    previews.set(url, p);
-  }
-  return p;
-}

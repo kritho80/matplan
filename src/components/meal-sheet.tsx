@@ -1,5 +1,8 @@
 "use client";
 
+import { StarRating, useRatings } from "@/components/star-rating";
+import { RecipeLinkCard } from "@/components/recipe-link-card";
+import { isHttpUrl } from "@/lib/link-preview";
 import { AiPlanPanel, dayPrompt } from "@/components/ai-plan";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -77,6 +80,7 @@ function MealForm({
   onMove?: () => void;
 }) {
   const { family, me, members } = useFamily();
+  const { ratings } = useRatings();
   const [title, setTitle] = useState(meal?.title ?? "");
   const [recipeUrl, setRecipeUrl] = useState(meal?.recipe_url ?? "");
   const [servings, setServings] = useState<number>(
@@ -192,6 +196,7 @@ function MealForm({
       members,
       familyId: family.id,
       exclude,
+      ratings,
     });
     // Gått tom: begynn på nytt
     if (!list.length && exclude.size) {
@@ -202,6 +207,7 @@ function MealForm({
         nearby: nearby.current,
         members,
         familyId: family.id,
+        ratings,
       });
     }
     setShownIdeas(exclude);
@@ -613,6 +619,30 @@ function MealForm({
           />
         </div>
       </div>
+      {isHttpUrl(recipeUrl) ? (
+        <RecipeLinkCard url={recipeUrl.trim()} image={(selected ?? linkedDish)?.image_url} />
+      ) : (
+        (selected ?? linkedDish)?.image_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={(selected ?? linkedDish)!.image_url!}
+            alt=""
+            className="aspect-[16/9] w-full rounded-xl bg-stone-100 object-cover"
+          />
+        )
+      )}
+      {(meal || selected) && (
+        <div>
+          <span className="label">Stjerner</span>
+          {(selected?.id ?? meal?.dish_id) || isHttpUrl(recipeUrl) ? (
+            <StarRating k={{ dishId: selected?.id ?? meal?.dish_id, url: recipeUrl.trim() || null }} />
+          ) : (
+            <p className="text-sm text-stone-500">
+              Legg inn en lenke til oppskriften eller lagre retten i Retter for å gi stjerner.
+            </p>
+          )}
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="notes">
           Notat

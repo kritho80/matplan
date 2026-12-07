@@ -10,7 +10,8 @@ import { itemCategory } from "@/lib/products";
 import { isStaple } from "@/lib/staples";
 import { fetchRecipe } from "@/lib/server/recipe-page";
 import { computeWeek, loadWeekData, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
-import type { Dish, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
+import type { Dish, DishRating, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
+import { loadRatings, setRating, summarize } from "@/lib/ratings";
 
 /**
  * Matplan som MCP-server: familien kobler sin egen Claude til appen.
@@ -49,6 +50,7 @@ Slik fungerer det:
 Planlegge middager:
 1. Kall get_planning_context først. Den har medlemmenes allergier, diett, liker og liker ikke, middager som er planlagt og spist nylig, familiens rettebank og basisvarer.
 2. Harde regler: aldri noe som strider mot en allergi eller diett. Unngå det noen ikke liker. Ikke gjenta middager fra de siste to ukene.
+   Familien gir retter 1–5 stjerner (stars i konteksten). Ikke foreslå retter med snitt under 2,5. Ta gjerne med en eller to favoritter (4 eller mer) i uka når de ikke er servert de siste to ukene.
 3. Varier hovedingrediens (kjøtt, kylling, fisk, vegetar, pasta …) og ikke samme kategori to dager på rad. Bruk gjerne retter fra rettebanken (dish_id) som familien har laget før, og finn nye oppskrifter på norske oppskriftssider (matprat.no, godt.no, tine.no, meny.no). Les en oppskrift med get_web_recipe før du legger den inn.
 4. Vis forslaget som en kort liste (ukedag og dato – middag – kilde – hvorfor) og spør om endringer før du lagrer.
 5. Lagre med save_week_plan (eller add_dinner for én middag). Ingrediensene skrives som «navn» + «mengde», f.eks. name «Kjøttdeig», quantity «400 g».
@@ -265,8 +267,10 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
   };
 }
 
-function summarizeDish(d: Dish) {
+function summarizeDish(d: Dish, ratings: DishRating[] = []) {
+  const r = summarize(ratings, { dishId: d.id, url: d.url });
   return {
+    stars: r.avg !== null ? { average: Math.round(r.avg * 10) / 10, votes: r.count } : null,
     id: d.id,
     name: d.name,
     kind: d.kind,
@@ -310,7 +314,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const t = today();
       const start = from ?? toISO(addDays(fromISO(t), -14));
       const end = to ?? toISO(addDays(fromISO(t), 21));
-      const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week] =
+      const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week, ratings] =
         await Promise.all([
           c.db.from("families").select("id,name,default_servings").eq("id", c.familyId).single(),
           c.db.from("family_members").select("*").eq("family_id", c.familyId).order("created_at"),
@@ -330,6 +334,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
             .limit(200),
           loadStaples(c),
           loadWeekData(c.familyId, toISO(startOfWeek(fromISO(start))), end, c.db),
+          loadRatings(c.familyId, c.db),
         ]);
 
       const weeks: Record<string, unknown>[] = [];
@@ -362,10 +367,23 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           dislikes: m.dislikes,
           notes: m.notes,
         })),
-        dinners: meals ?? [],
+        dinners: ((meals as unknown as { recipe_url: string | null; dish: { id: string } | null }[]) ?? []).map((m) => {
+          const r = summarize(ratings, { dishId: m.dish?.id, url: m.recipe_url });
+          return { ...m, stars: r.avg !== null ? Math.round(r.avg * 10) / 10 : null };
+        }),
         weeks,
         dish_categories: DISH_CATEGORIES.map((d) => d.id),
-        dish_bank: ((dishes as Dish[]) ?? []).map(summarizeDish),
+        dish_bank: ((dishes as Dish[]) ?? []).map((d) => summarizeDish(d, ratings)),
+        rated_recipe_links: Object.values(
+          ratings
+            .filter((r) => !r.dish_id && r.recipe_url)
+            .reduce<Record<string, { url: string; sum: number; votes: number }>>((acc, r) => {
+              const a = (acc[r.recipe_url!] ??= { url: r.recipe_url!, sum: 0, votes: 0 });
+              a.sum += r.rating;
+              a.votes += 1;
+              return acc;
+            }, {}),
+        ).map((a) => ({ url: a.url, average: Math.round((a.sum / a.votes) * 10) / 10, votes: a.votes })),
         staples_usually_have: staples.map((s) => s.name),
       });
     },
@@ -393,7 +411,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           ? q.eq("family_id", c.familyId)
           : q.or(`family_id.eq.${c.familyId},visibility.eq.global`);
       if (category) q = q.eq("category", category);
-      const { data, error } = await q;
+      const [{ data, error }, ratings] = await Promise.all([q, loadRatings(c.familyId, c.db)]);
       if (error) return fail(error.message);
       const needle = query?.trim().toLowerCase();
       const list = ((data as Dish[]) ?? [])
@@ -409,7 +427,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
             b.times_used - a.times_used,
         )
         .slice(0, 40)
-        .map((d) => ({ ...summarizeDish(d), own: d.family_id === c.familyId }));
+        .map((d) => ({ ...summarizeDish(d, ratings), own: d.family_id === c.familyId }));
       return text(list.length ? list : "Ingen retter funnet.");
     },
   );
@@ -693,6 +711,43 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
         saved: rows.map((r) => ({ title: r.title, source: r.source })),
         note: "Forslagene vises nå på dagen i Matplan (Meny). Brukeren velger der.",
       });
+    },
+  );
+
+  server.registerTool(
+    "rate_dinner",
+    {
+      title: "Gi stjerner",
+      description:
+        "Gir 1–5 stjerner på en middag fra brukeren (den innloggede). Angi datoen til middagen, eller dish_id / recipe_url direkte.",
+      inputSchema: {
+        stars: z.number().int().min(1).max(5),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Datoen middagen ble servert"),
+        dish_id: z.string().uuid().optional(),
+        recipe_url: z.string().url().optional(),
+      },
+    },
+    async ({ stars, date, dish_id, recipe_url }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      let key = { dishId: dish_id ?? null, url: recipe_url ?? null };
+      let title: string | null = null;
+      if (date && !dish_id && !recipe_url) {
+        const { data } = await c.db
+          .from("meal_entries")
+          .select("title,dish_id,recipe_url")
+          .eq("family_id", c.familyId)
+          .eq("meal_type", "dinner")
+          .eq("date", date)
+          .limit(1);
+        const m = (data as { title: string; dish_id: string | null; recipe_url: string | null }[] | null)?.[0];
+        if (!m) return fail("Ingen middag på den datoen.");
+        key = { dishId: m.dish_id, url: m.recipe_url };
+        title = m.title;
+      }
+      const err = await setRating(c.familyId, c.member.id, key, stars, c.db);
+      if (err) return fail(err);
+      return text({ rated: title ?? key.dishId ?? key.url, stars, by: c.member.display_name });
     },
   );
 

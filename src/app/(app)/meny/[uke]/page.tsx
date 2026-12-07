@@ -24,6 +24,9 @@ import {
 } from "@/lib/dates";
 import type { MealEntry, MealSuggestion } from "@/lib/types";
 import { DaySuggestions } from "@/components/meal-suggestions";
+import { DishThumb } from "@/components/recipe-link-card";
+import { RatingBadge, useRatings } from "@/components/star-rating";
+import { hostOf } from "@/lib/link-preview";
 
 export default function WeekPage() {
   return (
@@ -35,6 +38,7 @@ export default function WeekPage() {
 
 function WeekPageInner() {
   const { family, me } = useFamily();
+  const { ratings } = useRatings();
   const router = useRouter();
   const { uke } = useParams<{ uke: string }>();
   const monday = useMemo(
@@ -293,15 +297,11 @@ function WeekPageInner() {
                   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left active:bg-stone-50"
                   onClick={() => setEditing({ date: day.iso, meal })}
                 >
-                  {meal.dish?.image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={meal.dish.image_url}
-                      alt=""
-                      className={`h-12 w-12 shrink-0 rounded-lg object-cover ${past ? "opacity-60" : ""}`}
-                      loading="lazy"
-                    />
-                  )}
+                  <DishThumb
+                    image={meal.dish?.image_url}
+                    url={meal.recipe_url}
+                    className={`h-12 w-12 ${past ? "opacity-60" : ""}`}
+                  />
                   <span
                     className={`min-w-0 flex-1 text-base font-medium ${past ? "text-stone-500" : ""}`}
                   >
@@ -311,8 +311,14 @@ function WeekPageInner() {
                       </span>
                     )}
                     {meal.title}
+                    {meal.recipe_url && !meal.dish_id && (
+                      <span className="block truncate text-xs font-normal text-stone-400">
+                        {hostOf(meal.recipe_url)}
+                      </span>
+                    )}
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-stone-500">
+                    <RatingBadge ratings={ratings} k={{ dishId: meal.dish_id, url: meal.recipe_url }} />
                     {meal.recipe_url && <span title="Har oppskrift">📖</span>}
                     {itemCounts[meal.id] ? (
                       <span className="chip py-0.5">
