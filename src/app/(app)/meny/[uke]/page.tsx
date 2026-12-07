@@ -1,0 +1,347 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { getSupabase } from "@/lib/supabase/client";
+import { useFamily } from "@/components/family-provider";
+import { PageHeader } from "@/components/page-header";
+import { MealSheet } from "@/components/meal-sheet";
+import { Sheet } from "@/components/sheet";
+import {
+  WEEKDAYS,
+  addDays,
+  fromISO,
+  isoWeek,
+  startOfWeek,
+  toISO,
+  weekRangeLabel,
+  shortDate,
+} from "@/lib/dates";
+import type { MealEntry } from "@/lib/types";
+
+export default function WeekPage() {
+  return (
+    <Suspense>
+      <WeekPageInner />
+    </Suspense>
+  );
+}
+
+function WeekPageInner() {
+  const { family } = useFamily();
+  const router = useRouter();
+  const { uke } = useParams<{ uke: string }>();
+  const monday = useMemo(
+    () =>
+      startOfWeek(/^\d{4}-\d{2}-\d{2}$/.test(uke) ? fromISO(uke) : new Date()),
+    [uke],
+  );
+  const setMonday = (d: Date) =>
+    router.replace(`/meny/${toISO(startOfWeek(d))}`);
+  const [meals, setMeals] = useState<MealEntry[]>([]);
+  const [itemCounts, setItemCounts] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<{
+    date: string;
+    meal: MealEntry | null;
+  } | null>(null);
+  // Flytting: middagen som flyttes, og eventuell dag som må byttes
+  const [moving, setMoving] = useState<MealEntry | null>(null);
+  const [swapWith, setSwapWith] = useState<{
+    iso: string;
+    meals: MealEntry[];
+  } | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
+
+  const from = toISO(monday);
+  const to = toISO(addDays(monday, 6));
+  const today = toISO(new Date());
+
+  const load = useCallback(async () => {
+    const supabase = getSupabase();
+    const { data } = await supabase
+      .from("meal_entries")
+      .select("*, dish:dishes(image_url)")
+      .eq("family_id", family.id)
+      .eq("meal_type", "dinner")
+      .gte("date", from)
+      .lte("date", to)
+      .order("created_at");
+    const list = (data as MealEntry[]) ?? [];
+    setMeals(list);
+    if (list.length) {
+      const { data: items } = await supabase
+        .from("shopping_items")
+        .select("meal_entry_id")
+        .in(
+          "meal_entry_id",
+          list.map((m) => m.id),
+        );
+      const counts: Record<string, number> = {};
+      for (const i of (items as { meal_entry_id: string }[]) ?? [])
+        counts[i.meal_entry_id] = (counts[i.meal_entry_id] ?? 0) + 1;
+      setItemCounts(counts);
+    } else setItemCounts({});
+    setLoading(false);
+  }, [family.id, from, to]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    const channel = supabase
+      .channel(`meals:${family.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "meal_entries",
+          filter: `family_id=eq.${family.id}`,
+        },
+        () => load(),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [family.id, load]);
+
+  const days = useMemo(
+    () =>
+      WEEKDAYS.map((name, i) => {
+        const d = addDays(monday, i);
+        const iso = toISO(d);
+        return {
+          name,
+          date: d,
+          iso,
+          meals: meals.filter((m) => m.date === iso),
+        };
+      }),
+    [monday, meals],
+  );
+
+  async function moveTo(iso: string, others: MealEntry[]) {
+    if (!moving) return;
+    if (iso === moving.date) return setMoving(null);
+    if (others.length && !swapWith) return setSwapWith({ iso, meals: others });
+    const supabase = getSupabase();
+    const from = moving.date;
+    const results = await Promise.all([
+      supabase.from("meal_entries").update({ date: iso }).eq("id", moving.id),
+      ...others.map((m) =>
+        supabase.from("meal_entries").update({ date: from }).eq("id", m.id),
+      ),
+    ]);
+    const failed = results.find((r) => r.error);
+    setMoveError(failed ? "Kunne ikke flytte middagen. Prøv igjen." : null);
+    setSwapWith(null);
+    setMoving(null);
+    load();
+  }
+
+  const planned = days.filter((d) => d.meals.length > 0).length;
+  const isThisWeek = toISO(startOfWeek(new Date())) === from;
+
+  return (
+    <>
+      <PageHeader title="Meny" subtitle={family.name} />
+      <Link
+        href="/meny"
+        className="btn-ghost mx-2 mt-1 inline-flex text-sm text-brand-700"
+      >
+        ‹ Alle uker
+      </Link>
+      <div className="flex items-center justify-between px-2 py-3">
+        <button
+          className="btn-ghost text-lg"
+          onClick={() => setMonday(addDays(monday, -7))}
+          aria-label="Forrige uke"
+        >
+          ‹
+        </button>
+        <button
+          className="text-center"
+          onClick={() => setMonday(startOfWeek(new Date()))}
+        >
+          <div className="font-semibold">
+            Uke {isoWeek(monday)}
+            {isThisWeek && (
+              <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-700">
+                denne uken
+              </span>
+            )}
+          </div>
+          <div className="text-sm text-stone-500">
+            {weekRangeLabel(monday)} · {planned} av 7 middager
+          </div>
+        </button>
+        <button
+          className="btn-ghost text-lg"
+          onClick={() => setMonday(addDays(monday, 7))}
+          aria-label="Neste uke"
+        >
+          ›
+        </button>
+      </div>
+
+      {moving && (
+        <div className="sticky top-0 z-20 mx-4 mb-2 flex items-center justify-between gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm text-white shadow-md">
+          <span>
+            Velg ny dag for <strong>{moving.title}</strong>
+          </span>
+          <button
+            className="rounded-full bg-white/20 px-3 py-1 font-medium"
+            onClick={() => setMoving(null)}
+          >
+            Avbryt
+          </button>
+        </div>
+      )}
+      {moveError && (
+        <p className="px-4 pb-2 text-sm text-red-600">{moveError}</p>
+      )}
+
+      <ul className={`space-y-2 px-4 ${loading ? "opacity-50" : ""}`}>
+        {days.map((day) => {
+          const isToday = day.iso === today;
+          const past = day.iso < today;
+          return (
+            <li
+              key={day.iso}
+              className={`card relative overflow-hidden ${isToday ? "border-brand-500 ring-1 ring-brand-500" : ""} ${
+                moving
+                  ? day.iso === moving.date
+                    ? "opacity-50"
+                    : "border-dashed border-brand-500"
+                  : ""
+              }`}
+            >
+              {moving && day.iso !== moving.date && (
+                <button
+                  className="absolute inset-0 z-10 flex items-center justify-end bg-brand-50/40 pr-4 text-sm font-semibold text-brand-700 active:bg-brand-100/60"
+                  onClick={() => moveTo(day.iso, day.meals)}
+                  aria-label={`Flytt til ${day.name}`}
+                >
+                  {day.meals.length ? "Bytt hit" : "Flytt hit"}
+                </button>
+              )}
+              <div className="flex items-baseline justify-between px-4 pt-3">
+                <span
+                  className={`text-sm font-semibold ${past ? "text-stone-400" : "text-stone-700"}`}
+                >
+                  {day.name}{" "}
+                  {isToday && <span className="text-brand-700">· i dag</span>}
+                </span>
+                <span className="text-xs text-stone-400">
+                  {shortDate(day.date)}
+                </span>
+              </div>
+              {day.meals.map((meal) => (
+                <button
+                  key={meal.id}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left active:bg-stone-50"
+                  onClick={() => setEditing({ date: day.iso, meal })}
+                >
+                  {meal.dish?.image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={meal.dish.image_url}
+                      alt=""
+                      className={`h-12 w-12 shrink-0 rounded-lg object-cover ${past ? "opacity-60" : ""}`}
+                      loading="lazy"
+                    />
+                  )}
+                  <span
+                    className={`min-w-0 flex-1 text-base font-medium ${past ? "text-stone-500" : ""}`}
+                  >
+                    {meal.title}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-stone-500">
+                    {meal.recipe_url && <span title="Har oppskrift">📖</span>}
+                    {itemCounts[meal.id] ? (
+                      <span className="chip py-0.5">
+                        {itemCounts[meal.id]} varer
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+              ))}
+              {day.meals.length === 0 && (
+                <button
+                  className="w-full px-4 py-3 text-left text-stone-400 active:bg-stone-50"
+                  onClick={() => setEditing({ date: day.iso, meal: null })}
+                >
+                  + Legg til middag
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <MealSheet
+        open={!!editing}
+        date={editing?.date ?? from}
+        meal={editing?.meal ?? null}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          load();
+        }}
+        onMove={() => {
+          setMoving(editing?.meal ?? null);
+          setMoveError(null);
+          setEditing(null);
+        }}
+      />
+
+      <Sheet
+        open={!!swapWith}
+        onClose={() => setSwapWith(null)}
+        title="Bytte dager?"
+      >
+        {swapWith && moving && (
+          <div className="space-y-4">
+            <p className="text-stone-600">
+              {dayName(swapWith.iso)} har allerede{" "}
+              <strong>{swapWith.meals.map((m) => m.title).join(" og ")}</strong>
+              . Vil du bytte, så <strong>{moving.title}</strong> blir{" "}
+              {dayName(swapWith.iso).toLowerCase()} og{" "}
+              {swapWith.meals.length > 1 ? (
+                "de"
+              ) : (
+                <strong>{swapWith.meals[0].title}</strong>
+              )}{" "}
+              {dayName(moving.date).toLowerCase()}?
+            </p>
+            <div className="flex gap-3">
+              <button
+                className="btn-secondary flex-1"
+                onClick={() => setSwapWith(null)}
+              >
+                Avbryt
+              </button>
+              <button
+                className="btn-primary flex-1"
+                onClick={() => moveTo(swapWith.iso, swapWith.meals)}
+              >
+                Bytt dagene
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+function dayName(iso: string) {
+  const d = fromISO(iso);
+  return `${WEEKDAYS[(d.getDay() + 6) % 7]} ${shortDate(d)}`;
+}

@@ -1,54 +1,55 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
-import { MealSheet } from "@/components/meal-sheet";
-import { Sheet } from "@/components/sheet";
-import { WEEKDAYS, addDays, fromISO, isoWeek, startOfWeek, toISO, weekRangeLabel, shortDate } from "@/lib/dates";
+import {
+  WEEKDAYS,
+  addDays,
+  isoWeek,
+  startOfWeek,
+  toISO,
+  weekRangeLabel,
+} from "@/lib/dates";
 import type { MealEntry } from "@/lib/types";
 
-export default function MenuPage() {
-  const { family } = useFamily();
-  const [monday, setMonday] = useState(() => startOfWeek(new Date()));
-  const [meals, setMeals] = useState<MealEntry[]>([]);
-  const [itemCounts, setItemCounts] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState<{ date: string; meal: MealEntry | null } | null>(null);
-  // Flytting: middagen som flyttes, og eventuell dag som må byttes
-  const [moving, setMoving] = useState<MealEntry | null>(null);
-  const [swapWith, setSwapWith] = useState<{ iso: string; meals: MealEntry[] } | null>(null);
-  const [moveError, setMoveError] = useState<string | null>(null);
+const WEEKS_BACK = 4;
+const WEEKS_AHEAD = 12;
 
-  const from = toISO(monday);
-  const to = toISO(addDays(monday, 6));
-  const today = toISO(new Date());
+type WeekMeal = Pick<MealEntry, "id" | "date" | "title">;
+
+/** Ukeoversikt: ett panel per uke. Trykk på et panel for å se mandag–søndag. */
+export default function WeeksPage() {
+  const { family } = useFamily();
+  const thisMonday = useMemo(() => startOfWeek(new Date()), []);
+  const weeks = useMemo(
+    () =>
+      Array.from({ length: WEEKS_BACK + WEEKS_AHEAD + 1 }, (_, i) =>
+        addDays(thisMonday, (i - WEEKS_BACK) * 7),
+      ),
+    [thisMonday],
+  );
+  const [meals, setMeals] = useState<WeekMeal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [active, setActive] = useState(WEEKS_BACK);
+  const [soon, setSoon] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  const from = toISO(weeks[0]);
+  const to = toISO(addDays(weeks[weeks.length - 1], 6));
 
   const load = useCallback(async () => {
-    const supabase = getSupabase();
-    const { data } = await supabase
+    const { data } = await getSupabase()
       .from("meal_entries")
-      .select("*, dish:dishes(image_url)")
+      .select("id,date,title")
       .eq("family_id", family.id)
       .eq("meal_type", "dinner")
       .gte("date", from)
       .lte("date", to)
       .order("created_at");
-    const list = (data as MealEntry[]) ?? [];
-    setMeals(list);
-    if (list.length) {
-      const { data: items } = await supabase
-        .from("shopping_items")
-        .select("meal_entry_id")
-        .in(
-          "meal_entry_id",
-          list.map((m) => m.id),
-        );
-      const counts: Record<string, number> = {};
-      for (const i of (items as { meal_entry_id: string }[]) ?? []) counts[i.meal_entry_id] = (counts[i.meal_entry_id] ?? 0) + 1;
-      setItemCounts(counts);
-    } else setItemCounts({});
+    setMeals((data as WeekMeal[]) ?? []);
     setLoading(false);
   }, [family.id, from, to]);
 
@@ -60,178 +61,196 @@ export default function MenuPage() {
   useEffect(() => {
     const supabase = getSupabase();
     const channel = supabase
-      .channel(`meals:${family.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "meal_entries", filter: `family_id=eq.${family.id}` }, () => load())
+      .channel(`weeks:${family.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "meal_entries",
+          filter: `family_id=eq.${family.id}`,
+        },
+        () => load(),
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
   }, [family.id, load]);
 
-  const days = useMemo(
-    () =>
-      WEEKDAYS.map((name, i) => {
-        const d = addDays(monday, i);
-        const iso = toISO(d);
-        return { name, date: d, iso, meals: meals.filter((m) => m.date === iso) };
-      }),
-    [monday, meals],
-  );
+  // Start på denne uken
+  useEffect(() => {
+    const el = scroller.current?.children[WEEKS_BACK] as
+      | HTMLElement
+      | undefined;
+    el?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, []);
 
-  async function moveTo(iso: string, others: MealEntry[]) {
-    if (!moving) return;
-    if (iso === moving.date) return setMoving(null);
-    if (others.length && !swapWith) return setSwapWith({ iso, meals: others });
-    const supabase = getSupabase();
-    const from = moving.date;
-    const results = await Promise.all([
-      supabase.from("meal_entries").update({ date: iso }).eq("id", moving.id),
-      ...others.map((m) => supabase.from("meal_entries").update({ date: from }).eq("id", m.id)),
-    ]);
-    const failed = results.find((r) => r.error);
-    setMoveError(failed ? "Kunne ikke flytte middagen. Prøv igjen." : null);
-    setSwapWith(null);
-    setMoving(null);
-    load();
+  function onScroll() {
+    const el = scroller.current;
+    if (!el) return;
+    const panel = el.children[0] as HTMLElement | undefined;
+    if (!panel) return;
+    const step = panel.offsetWidth + 12;
+    const i = Math.round(el.scrollLeft / step);
+    if (i !== active) setActive(Math.max(0, Math.min(weeks.length - 1, i)));
   }
 
-  const planned = days.filter((d) => d.meals.length > 0).length;
-  const isThisWeek = toISO(startOfWeek(new Date())) === from;
+  function go(delta: number) {
+    const i = Math.max(0, Math.min(weeks.length - 1, active + delta));
+    const el = scroller.current?.children[i] as HTMLElement | undefined;
+    el?.scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  }
+
+  const byDate = useMemo(() => {
+    const map = new Map<string, WeekMeal[]>();
+    for (const m of meals) map.set(m.date, [...(map.get(m.date) ?? []), m]);
+    return map;
+  }, [meals]);
+
+  const today = toISO(new Date());
 
   return (
     <>
       <PageHeader title="Meny" subtitle={family.name} />
-      <div className="flex items-center justify-between px-2 py-3">
-        <button className="btn-ghost text-lg" onClick={() => setMonday(addDays(monday, -7))} aria-label="Forrige uke">
+      <div className="flex items-center justify-between px-2 pt-3">
+        <button
+          className="btn-ghost text-lg"
+          onClick={() => go(-1)}
+          disabled={active === 0}
+          aria-label="Forrige uke"
+        >
           ‹
         </button>
-        <button className="text-center" onClick={() => setMonday(startOfWeek(new Date()))}>
-          <div className="font-semibold">
-            Uke {isoWeek(monday)}
-            {isThisWeek && <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-700">denne uken</span>}
-          </div>
-          <div className="text-sm text-stone-500">
-            {weekRangeLabel(monday)} · {planned} av 7 middager
-          </div>
+        <button
+          className="text-sm font-medium text-brand-700"
+          onClick={() => go(WEEKS_BACK - active)}
+        >
+          {active === WEEKS_BACK ? "Denne uken" : "Til denne uken"}
         </button>
-        <button className="btn-ghost text-lg" onClick={() => setMonday(addDays(monday, 7))} aria-label="Neste uke">
+        <button
+          className="btn-ghost text-lg"
+          onClick={() => go(1)}
+          disabled={active === weeks.length - 1}
+          aria-label="Neste uke"
+        >
           ›
         </button>
       </div>
 
-      {moving && (
-        <div className="sticky top-0 z-20 mx-4 mb-2 flex items-center justify-between gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm text-white shadow-md">
-          <span>
-            Velg ny dag for <strong>{moving.title}</strong>
-          </span>
-          <button className="rounded-full bg-white/20 px-3 py-1 font-medium" onClick={() => setMoving(null)}>
-            Avbryt
-          </button>
-        </div>
-      )}
-      {moveError && <p className="px-4 pb-2 text-sm text-red-600">{moveError}</p>}
-
-      <ul className={`space-y-2 px-4 ${loading ? "opacity-50" : ""}`}>
-        {days.map((day) => {
-          const isToday = day.iso === today;
-          const past = day.iso < today;
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        className={`flex snap-x snap-mandatory gap-3 overflow-x-auto px-[7.5%] pt-2 pb-6 [scrollbar-width:none] ${loading ? "opacity-60" : ""}`}
+      >
+        {weeks.map((monday, wi) => {
+          const iso = toISO(monday);
+          const days = WEEKDAYS.map((name, i) => {
+            const d = toISO(addDays(monday, i));
+            return { name, iso: d, meals: byDate.get(d) ?? [] };
+          });
+          const planned = days.filter((d) => d.meals.length).length;
+          const offset = wi - WEEKS_BACK;
+          const badge =
+            offset === 0
+              ? "Denne uken"
+              : offset === 1
+                ? "Neste uke"
+                : offset === -1
+                  ? "Forrige uke"
+                  : null;
+          const past = toISO(addDays(monday, 6)) < today;
           return (
-            <li
-              key={day.iso}
-              className={`card relative overflow-hidden ${isToday ? "border-brand-500 ring-1 ring-brand-500" : ""} ${
-                moving ? (day.iso === moving.date ? "opacity-50" : "border-dashed border-brand-500") : ""
-              }`}
-            >
-              {moving && day.iso !== moving.date && (
-                <button
-                  className="absolute inset-0 z-10 flex items-center justify-end bg-brand-50/40 pr-4 text-sm font-semibold text-brand-700 active:bg-brand-100/60"
-                  onClick={() => moveTo(day.iso, day.meals)}
-                  aria-label={`Flytt til ${day.name}`}
-                >
-                  {day.meals.length ? "Bytt hit" : "Flytt hit"}
-                </button>
-              )}
-              <div className="flex items-baseline justify-between px-4 pt-3">
-                <span className={`text-sm font-semibold ${past ? "text-stone-400" : "text-stone-700"}`}>
-                  {day.name} {isToday && <span className="text-brand-700">· i dag</span>}
-                </span>
-                <span className="text-xs text-stone-400">{shortDate(day.date)}</span>
-              </div>
-              {day.meals.map((meal) => (
-                <button
-                  key={meal.id}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left active:bg-stone-50"
-                  onClick={() => setEditing({ date: day.iso, meal })}
-                >
-                  {meal.dish?.image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={meal.dish.image_url}
-                      alt=""
-                      className={`h-12 w-12 shrink-0 rounded-lg object-cover ${past ? "opacity-60" : ""}`}
-                      loading="lazy"
-                    />
+            <section key={iso} className="w-[85%] shrink-0 snap-center">
+              <Link
+                href={`/meny/${iso}`}
+                className={`card block p-5 active:bg-stone-50 ${offset === 0 ? "border-brand-500 ring-1 ring-brand-500" : ""} ${past ? "opacity-70" : ""}`}
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="text-sm font-medium tracking-wide text-stone-500 uppercase">
+                      Uke
+                    </div>
+                    <div className="text-6xl leading-none font-bold tabular-nums">
+                      {isoWeek(monday)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    {badge && (
+                      <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-700">
+                        {badge}
+                      </span>
+                    )}
+                    <div className="mt-1 text-sm text-stone-500">
+                      {weekRangeLabel(monday)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <div className="mb-1.5 flex items-baseline justify-between text-sm">
+                    <span className="font-semibold">
+                      {planned} av 7 middager planlagt
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {days.map((d) => (
+                      <div key={d.iso} className="text-center">
+                        <div
+                          className={`h-2 rounded-full ${d.meals.length ? "bg-brand-600" : "bg-stone-200"}`}
+                        />
+                        <div
+                          className={`mt-1 text-[11px] ${d.iso === today ? "font-bold text-brand-700" : "text-stone-400"}`}
+                        >
+                          {d.name.slice(0, 2)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <ul className="mt-4 space-y-1 text-sm">
+                  {days.map((d) => (
+                    <li key={d.iso} className="flex gap-3">
+                      <span className="w-8 shrink-0 text-stone-400">
+                        {d.name.slice(0, 3)}
+                      </span>
+                      <span
+                        className={`min-w-0 truncate ${d.meals.length ? "text-stone-800" : "text-stone-300"}`}
+                      >
+                        {d.meals.length
+                          ? d.meals.map((m) => m.title).join(", ")
+                          : "–"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Link>
+              {!past && planned < 7 && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary mt-3 flex w-full items-center justify-center gap-2"
+                    onClick={() => setSoon(soon === iso ? null : iso)}
+                  >
+                    ✨ Lag ukesforslag
+                  </button>
+                  {soon === iso && (
+                    <p className="mt-2 rounded-xl bg-brand-50 px-3 py-2 text-center text-sm text-brand-800">
+                      Kommer snart! Da lager Matplan et forslag til uken ut fra
+                      allergier, preferanser og rettene deres.
+                    </p>
                   )}
-                  <span className={`min-w-0 flex-1 text-base font-medium ${past ? "text-stone-500" : ""}`}>{meal.title}</span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-stone-500">
-                    {meal.recipe_url && <span title="Har oppskrift">📖</span>}
-                    {itemCounts[meal.id] ? <span className="chip py-0.5">{itemCounts[meal.id]} varer</span> : null}
-                  </span>
-                </button>
-              ))}
-              {day.meals.length === 0 && (
-                <button
-                  className="w-full px-4 py-3 text-left text-stone-400 active:bg-stone-50"
-                  onClick={() => setEditing({ date: day.iso, meal: null })}
-                >
-                  + Legg til middag
-                </button>
+                </>
               )}
-            </li>
+            </section>
           );
         })}
-      </ul>
-
-      <MealSheet
-        open={!!editing}
-        date={editing?.date ?? from}
-        meal={editing?.meal ?? null}
-        onClose={() => setEditing(null)}
-        onSaved={() => {
-          setEditing(null);
-          load();
-        }}
-        onMove={() => {
-          setMoving(editing?.meal ?? null);
-          setMoveError(null);
-          setEditing(null);
-        }}
-      />
-
-      <Sheet open={!!swapWith} onClose={() => setSwapWith(null)} title="Bytte dager?">
-        {swapWith && moving && (
-          <div className="space-y-4">
-            <p className="text-stone-600">
-              {dayName(swapWith.iso)} har allerede <strong>{swapWith.meals.map((m) => m.title).join(" og ")}</strong>. Vil du bytte, så{" "}
-              <strong>{moving.title}</strong> blir {dayName(swapWith.iso).toLowerCase()} og{" "}
-              {swapWith.meals.length > 1 ? "de" : <strong>{swapWith.meals[0].title}</strong>} {dayName(moving.date).toLowerCase()}?
-            </p>
-            <div className="flex gap-3">
-              <button className="btn-secondary flex-1" onClick={() => setSwapWith(null)}>
-                Avbryt
-              </button>
-              <button className="btn-primary flex-1" onClick={() => moveTo(swapWith.iso, swapWith.meals)}>
-                Bytt dagene
-              </button>
-            </div>
-          </div>
-        )}
-      </Sheet>
+      </div>
     </>
   );
-}
-
-function dayName(iso: string) {
-  const d = fromISO(iso);
-  return `${WEEKDAYS[(d.getDay() + 6) % 7]} ${shortDate(d)}`;
 }
