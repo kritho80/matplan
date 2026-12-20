@@ -209,8 +209,10 @@ function MealForm({
     if (r.servings) setServings(r.servings);
     setImportedMinutes(r.minutes);
     const drafts = await recipeDraftsWithProducts(r);
+    // Samme oppskrift hentet på nytt: bytt ut varene som ble lagret fra den forrige gang
+    const sameRecipe = !!meal?.recipe_url && sameLink(meal.recipe_url, r.url);
     setLines((prev) => [
-      ...prev.filter((l) => !l.fromImport),
+      ...prev.filter((l) => !l.fromImport && !(sameRecipe && l.ingredientId)),
       ...drafts.map((d) => ({ ...d, fromImport: true })),
     ]);
     if (!meal?.dish_id) {
@@ -1004,4 +1006,9 @@ function MealForm({
       </div>
     </form>
   );
+}
+
+function sameLink(a: string, b: string) {
+  const norm = (u: string) => u.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(www\.)?/i, "").toLowerCase();
+  return norm(a) === norm(b);
 }
