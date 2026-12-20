@@ -780,9 +780,10 @@ function MealForm({
         <label className="label" htmlFor="notes">
           Notat
         </label>
-        <input
+        <textarea
           id="notes"
-          className="input"
+          className="input min-h-24 resize-y"
+          rows={3}
           placeholder="Valgfritt"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
