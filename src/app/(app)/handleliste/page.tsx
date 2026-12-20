@@ -6,12 +6,15 @@ import { useFamily } from "@/components/family-provider";
 import { useAllergyCheck } from "@/components/allergy-name";
 import { BrandSheet } from "@/components/brand-sheet";
 import { FavoritesSheet, useFavorites } from "@/components/favorites-sheet";
+import { FamilyListsSheet } from "@/components/family-lists";
+import { addListItemsToShopping, removeShoppingItems } from "@/lib/family-lists";
 import { genericIdOf, setProductPref, switchItems } from "@/lib/product-prefs";
 import { loadProductPrefs, type ProductPrefs } from "@/lib/week-sync";
 import { PageHeader } from "@/components/page-header";
 import { formatCount, parseCount, parseItemLine } from "@/lib/items";
 import {
   formatAmount,
+  convertForPack,
   packSize,
   packsFor,
   parseAmount,
@@ -85,6 +88,7 @@ export default function ShoppingListPage() {
   const [brandItem, setBrandItem] = useState<Row | null>(null);
   const { isFavorite, toggle: toggleFavorite } = useFavorites();
   const [favoritesOpen, setFavoritesOpen] = useState(false);
+  const [listsOpen, setListsOpen] = useState(false);
   const reloadPrefs = useCallback(async () => {
     setPrefs(await loadProductPrefs(family.id));
   }, [family.id]);
@@ -457,6 +461,22 @@ export default function ShoppingListPage() {
     await getSupabase().from("shopping_items").delete().in("id", ids);
   }
 
+  async function clearAll() {
+    if (
+      !items.length ||
+      !confirm(
+        `Tømme hele handlelisten? Alle ${items.length} varer fjernes for hele familien.`,
+      )
+    )
+      return;
+    setItems([]);
+    const { error } = await getSupabase()
+      .from("shopping_items")
+      .delete()
+      .eq("family_id", family.id);
+    if (error) load();
+  }
+
   // Middagen er handlet: varene fra den tas ut av listen og legges ikke inn igjen
   async function markMealShopped(mealId: string) {
     setItems((prev) => prev.filter((i) => i.meal_entry_id !== mealId));
@@ -588,16 +608,35 @@ export default function ShoppingListPage() {
         )
       )}
 
-      <div className="mx-4 mt-3">
+      <div className="mx-4 mt-3 grid grid-cols-2 gap-2">
         <button type="button" className="btn-secondary w-full" onClick={() => setFavoritesOpen(true)}>
           ⭐ Favoritter
         </button>
-        <div className="mt-2">
-          <Suspense>
-            <OdaSend lines={odaLines} ready={!loading} />
-          </Suspense>
-        </div>
+        <button type="button" className="btn-secondary w-full" onClick={() => setListsOpen(true)}>
+          📋 Faste lister
+        </button>
       </div>
+      <div className="mx-4 mt-2 empty:hidden">
+        <Suspense>
+          <OdaSend lines={odaLines} ready={!loading} />
+        </Suspense>
+      </div>
+      <FamilyListsSheet
+        open={listsOpen}
+        onClose={() => setListsOpen(false)}
+        shopping={items}
+        prefs={prefs}
+        onAdd={async (list) => {
+          const rows = await addListItemsToShopping(family.id, me.id, list, prefs);
+          const ps = list.flatMap((i) => (i.product ? [i.product] : []));
+          setProducts((prev) => ({ ...prev, ...Object.fromEntries(ps.map((p) => [p.id, p])), ...Object.fromEntries(Object.values(prefs).map((p) => [p.id, p])) }));
+          setItems((prev) => mergeRows(prev, rows));
+        }}
+        onRemove={async (ids) => {
+          setItems((prev) => prev.filter((i) => !ids.includes(i.id)));
+          await removeShoppingItems(ids);
+        }}
+      />
       <FavoritesSheet
         open={favoritesOpen}
         onClose={() => setFavoritesOpen(false)}
@@ -767,6 +806,17 @@ export default function ShoppingListPage() {
             )}
           </section>
         )}
+
+        {items.length > 0 && (
+          <div className="pt-4 pb-2 text-center">
+            <button
+              className="btn-ghost min-h-11 px-4 text-red-600"
+              onClick={clearAll}
+            >
+              🗑 Tøm hele handlelisten
+            </button>
+          </div>
+        )}
       </div>
     </>
   );
@@ -777,6 +827,10 @@ type RowSummary = {
   /** Mengden menyen trenger, f.eks. «800 g» */
   amount: string | null;
   note: string | null;
+  /** Antall pakker, f.eks. «2 pk à 400 g» (vises i parentes bak mengden) */
+  packs?: string | null;
+  /** Én linje per rett når varen brukes i flere retter */
+  perMeal: { label: string; amount: string | null }[];
 };
 type Counter = { count: number; unit: string | null; canDecrease: boolean };
 type Row = {
@@ -840,19 +894,19 @@ function buildRows(
       count,
       amount: menu?.amount ?? null,
       note: parts.join(" · ") || null,
+      packs: extra ? null : (menu?.packs ?? null),
+      perMeal: menu?.perMeal ?? [],
     };
     r.counter = { count, unit: null, canDecrease: extra > 0 && count > 1 };
   }
   return rows;
 }
 
-function summarize(
-  members: ShoppingItem[],
-  product: Product | undefined,
-  meals: Record<string, MealInfo>,
-): RowSummary {
-  const pack = packSize(product);
-  const amounts = members.map((m) => {
+function memberAmounts(members: ShoppingItem[], pack: Amount | null, name: string) {
+  return members.map((m) => {
+    // «1,5 ss» smør på en vare som selges i gram → 22,5 g
+    const converted = convertForPack(m.quantity, pack, name || m.name);
+    if (converted) return converted;
     const a = parseAmount(m.quantity);
     // «1» / «2 stk» på et produkt som selges i vekt/volum = antall pakker
     if (a && a.base === "stk" && pack && pack.base !== "stk") {
@@ -863,34 +917,62 @@ function summarize(
     }
     return a;
   });
+}
+
+/** Summerer når enhetene passer sammen, ellers «1 ss + 50 g» */
+function totalOf(members: ShoppingItem[], pack: Amount | null, name = "") {
+  const amounts = memberAmounts(members, pack, name);
   const bases = new Set(amounts.map((a) => a?.base));
-  let count: number | null = null;
   let total: Amount | null = null;
   if (!amounts.includes(null) && bases.size === 1) {
     total = {
       value: amounts.reduce((sum, a) => sum + a!.value, 0),
       base: amounts[0]!.base,
     };
-    count = packsFor(total, pack);
   }
-  const mealNames = [
-    ...new Set(
-      members
-        .map((m) =>
-          m.meal_entry_id ? shortMeal(meals[m.meal_entry_id]) : null,
-        )
-        .filter(Boolean),
-    ),
-  ];
   let amount: string | null = null;
   if (total) amount = formatAmount(total);
   else if (members.some((m) => m.quantity))
     amount = members.map((m) => m.quantity || "1").join(" + ");
+  return { total, amount };
+}
+
+function summarize(
+  members: ShoppingItem[],
+  product: Product | undefined,
+  meals: Record<string, MealInfo>,
+): RowSummary {
+  const pack = packSize(product);
+  const name = product?.name ?? members[0]?.name ?? "";
+  const { total, amount } = totalOf(members, pack, name);
+  const count = total ? packsFor(total, pack) : null;
+  const byMeal = new Map<string, ShoppingItem[]>();
+  for (const m of members) {
+    const k = m.meal_entry_id ?? "";
+    byMeal.set(k, [...(byMeal.get(k) ?? []), m]);
+  }
+  const mealNames = [...byMeal.keys()]
+    .map((id) => shortMeal(meals[id]))
+    .filter((x): x is string => !!x);
+  // Brukes varen i flere retter, får hver rett sin egen linje med mengden sin
+  const perMeal =
+    byMeal.size > 1
+      ? [...byMeal.entries()]
+          .sort(([a], [b]) =>
+            (meals[a]?.date ?? "").localeCompare(meals[b]?.date ?? ""),
+          )
+          .map(([id, ms]) => ({
+            label: shortMeal(meals[id]) ?? "Rett",
+            amount: totalOf(ms, pack, name).amount,
+          }))
+      : [];
   const parts: string[] = [];
-  if (total && pack && count && total.base !== "stk")
-    parts.push(`${count} × ${formatAmount(pack)}`);
-  if (mealNames.length) parts.push(mealNames.join(", "));
-  return { count, amount, note: parts.join(" · ") || null };
+  const packs =
+    total && pack && count && total.base !== "stk"
+      ? `${count} pk à ${formatAmount(pack)}`
+      : null;
+  if (mealNames.length && !perMeal.length) parts.push(mealNames.join(", "));
+  return { count, amount, note: parts.join(" · ") || null, packs, perMeal };
 }
 
 function shortMeal(m?: MealInfo) {
@@ -957,11 +1039,10 @@ function ItemRow({
           }
         }}
       >
-        {product && (
-          <span className={`shrink-0 ${isDone ? "opacity-40" : ""}`}>
-            <ProductThumb product={product} size={36} />
-          </span>
-        )}
+        <span className={`shrink-0 ${isDone ? "opacity-40" : ""}`}>
+          {/* Varer uten kobling til registeret får ikon ut fra navnet («Potet» → 🥔) */}
+          <ProductThumb product={product ?? { name: item.name, category: item.category, image_url: null }} size={36} />
+        </span>
         <div className="min-w-0 flex-1">
           <div
             className={`break-words ${isDone ? "text-stone-400 line-through" : ""}`}
@@ -976,9 +1057,10 @@ function ItemRow({
               <span className="text-stone-500">
                 {" "}
                 · {summary?.amount ?? item.quantity}
+                {summary?.packs && ` (${summary.packs})`}
               </span>
             )}
-            {packs !== null && packs > 1 && (
+            {!summary?.packs && packs !== null && packs >= 1 && (
               <span className="font-semibold text-stone-700">
                 {" "}
                 · {packs} pk
@@ -1022,7 +1104,24 @@ function ItemRow({
                 {brandLabel}
               </button>
             )}
-            {summary?.note ? (
+            {summary?.perMeal.length ? (
+              <>
+                {summary.note && (
+                  <span className="w-full text-stone-500">{summary.note}</span>
+                )}
+                {summary.perMeal.map((m, idx) => (
+                  <span
+                    key={`${idx}-${m.label}`}
+                    className="flex w-full gap-1 text-stone-500"
+                  >
+                    <span className="min-w-0 flex-1">🍽 {m.label}</span>
+                    {m.amount && (
+                      <span className="shrink-0 tabular-nums">{m.amount}</span>
+                    )}
+                  </span>
+                ))}
+              </>
+            ) : summary?.note ? (
               <span className="w-full text-stone-500">🍽 {summary.note}</span>
             ) : (
               meal && <span>🍽 {meal.title}</span>
@@ -1056,7 +1155,7 @@ function ItemRow({
               −
             </button>
           )}
-          {counted.count > 1 && (
+          {counted.count >= 1 && (
             <span
               className="min-w-7 text-center text-sm font-semibold tabular-nums"
               aria-label="Antall"

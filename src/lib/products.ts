@@ -36,8 +36,9 @@ export function productLabel(p: Pick<Product, "name" | "brand">) {
   return `${p.brand} ${p.name}`;
 }
 
-export function productSubtitle(p: Pick<Product, "brand" | "vendor" | "amount" | "unit">) {
-  return [p.brand || p.vendor, formatSize(p)].filter(Boolean).join(" · ");
+/** Merke og pakningsstørrelse. Generelle varer har ingen størrelse (den står i mengden på linjen). */
+export function productSubtitle(p: Pick<Product, "brand" | "vendor" | "amount" | "unit"> & { kind?: Product["kind"] }) {
+  return [p.brand || p.vendor, p.kind === "generic" ? null : formatSize(p)].filter(Boolean).join(" · ");
 }
 
 /** Søk i vårt eget produktregister. Alle ord må finnes i navn eller merke. */
