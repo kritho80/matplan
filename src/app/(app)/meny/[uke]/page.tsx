@@ -320,34 +320,9 @@ function WeekPageInner() {
                   {isToday && <span className="text-brand-700">· i dag</span>}
                 </span>
                 <span className="flex items-center gap-1 text-xs text-stone-400">
-                  {!day.note && (
-                    <button
-                      className="-my-2 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-base active:bg-stone-100"
-                      onClick={() => setNoteDate(day.iso)}
-                      aria-label={`Legg til kommentar for ${day.name.toLowerCase()}`}
-                      title="Legg til kommentar"
-                    >
-                      📝
-                    </button>
-                  )}
                   {shortDate(day.date)}
                 </span>
               </div>
-              {day.note && (
-                <button
-                  className="mx-4 mt-2 flex w-[calc(100%-2rem)] items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 active:bg-amber-100"
-                  onClick={() => setNoteDate(day.iso)}
-                  aria-label="Endre kommentar"
-                >
-                  <span aria-hidden>📝</span>
-                  <span className="min-w-0 flex-1">
-                    {day.note.note || "Trenger ikke middag"}
-                    {day.note.no_dinner && day.note.note && (
-                      <span className="block text-xs text-amber-700">Trenger ikke middag</span>
-                    )}
-                  </span>
-                </button>
-              )}
               {day.meals.map((meal) => (
                 <button
                   key={meal.id}
@@ -408,6 +383,30 @@ function WeekPageInner() {
                     />
                   )}
                 </div>
+              )}
+              {day.note ? (
+                <button
+                  className="mx-4 mb-3 flex w-[calc(100%-2rem)] items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 active:bg-amber-100"
+                  onClick={() => setNoteDate(day.iso)}
+                  aria-label="Endre kommentar"
+                >
+                  <span aria-hidden>📝</span>
+                  <span className="min-w-0 flex-1">
+                    {day.note.note || "Trenger ikke middag"}
+                    {day.note.no_dinner && day.note.note && (
+                      <span className="block text-xs text-amber-700">Trenger ikke middag</span>
+                    )}
+                  </span>
+                </button>
+              ) : (
+                !moving && (
+                  <button
+                    className="flex min-h-11 w-full items-center gap-2 border-t border-stone-100 px-4 py-2 text-left text-sm text-stone-400 active:bg-stone-50"
+                    onClick={() => setNoteDate(day.iso)}
+                  >
+                    <span aria-hidden>📝</span> Legg til kommentar
+                  </button>
+                )
               )}
             </li>
           );

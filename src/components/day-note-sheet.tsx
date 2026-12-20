@@ -90,6 +90,7 @@ function DayNoteForm({ date, note, onSaved }: { date: string; note: DayNote | un
         <textarea
           id="day-note"
           className="input min-h-20"
+          autoFocus
           maxLength={300}
           placeholder="F.eks. hockeytrening kl. 18 – noe raskt"
           value={text}
