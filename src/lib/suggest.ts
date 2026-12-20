@@ -65,6 +65,7 @@ export function suggestDishes({
   count = 3,
   ratings = [],
   notes = "",
+  favorites = new Set<string>(),
 }: {
   dishes: Dish[];
   date: string;
@@ -77,6 +78,8 @@ export function suggestDishes({
   ratings?: DishRating[];
   /** Familiens faste regler (fritekst), f.eks. «taco hver fredag» */
   notes?: string;
+  /** Retter i familiens forslagsbank (♥) løftes litt opp */
+  favorites?: Set<string>;
 }): Suggestion[] {
   const fixed = fixedDays(notes)[(fromISO(date).getDay() + 6) % 7] ?? [];
   const d0 = fromISO(date);
@@ -133,6 +136,8 @@ export function suggestDishes({
     if (stars !== null && stars < 2.5) continue;
     let score = Math.log2(1 + (d.times_used ?? 0)) + Math.random() * 1.5;
     if (liked) score += 2;
+    const favorite = favorites.has(d.id);
+    if (favorite) score += 1.5;
     if (stars !== null) score += (stars - 3) * 1.5;
     const rule = fixed.find((w) => text.includes(w) || cat === w);
     if (rule) score += 6;
@@ -142,6 +147,8 @@ export function suggestDishes({
       ? `Fast: ${rule} denne dagen`
       : stars !== null && stars >= 4
       ? `★ ${formatAvg(stars)} hos dere`
+      : favorite
+      ? "♥ Fra forslagsbanken"
       : liked
       ? `Noen liker ${liked}`
       : d.times_used >= 3

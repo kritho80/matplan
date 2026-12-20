@@ -9,15 +9,17 @@ import { dishEmoji } from "@/lib/dish-categories";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { DishSheet } from "@/components/dish-sheet";
+import { HeartButton, useDishFavorites } from "@/components/dish-favorites";
 import { isAppAdmin, loadDishes, loadSharedDishes, matchDish } from "@/lib/dishes";
 import { DISH_KIND_LABEL, type Dish, type DishKind } from "@/lib/types";
 
 type Filter = "all" | DishKind;
-type Source = "mine" | "shared";
+type Source = "mine" | "favorites" | "shared";
 
 export default function DishesPage() {
   const { family } = useFamily();
   const { ratings } = useRatings();
+  const fav = useDishFavorites();
   const [mine, setMine] = useState<Dish[]>([]);
   const [shared, setShared] = useState<Dish[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +42,7 @@ export default function DishesPage() {
     isAppAdmin().then(setAdmin);
   }, [load]);
 
-  const list = source === "mine" ? mine : shared;
+  const list = source === "mine" ? mine : source === "favorites" ? fav.favorites : shared;
   const shown = useMemo(
     () => list.filter((d) => (filter === "all" || d.kind === filter) && matchDish(d, query)),
     [list, filter, query],
@@ -50,7 +52,13 @@ export default function DishesPage() {
     <>
       <PageHeader
         title="Retter"
-        subtitle={source === "mine" ? `${mine.length} retter i familiens bank` : `${shared.length} delte retter`}
+        subtitle={
+          source === "mine"
+            ? `${mine.length} retter i familiens bank`
+            : source === "favorites"
+              ? `${fav.favorites.length} husket i forslagsbanken`
+              : `${shared.length} delte retter`
+        }
         action={
           <button className="btn-primary px-4 py-2 text-sm" onClick={() => setEditing("new")}>
             + Ny rett
@@ -58,17 +66,17 @@ export default function DishesPage() {
         }
       />
       <div className="space-y-3 px-4 pt-3">
-        <div className="grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-          {(["mine", "shared"] as const).map((s) => (
+        <div className="grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium">
+          {(["mine", "favorites", "shared"] as const).map((s) => (
             <button key={s} className={`rounded-lg py-2 ${source === s ? "bg-white shadow-sm" : "text-stone-600"}`} onClick={() => setSource(s)}>
-              {s === "mine" ? "Mine retter" : "🌍 Fellesbanken"}
+              {s === "mine" ? "Mine retter" : s === "favorites" ? "♥ Forslag" : "🌍 Felles"}
             </button>
           ))}
         </div>
         <input
           className="input"
           type="search"
-          placeholder={source === "mine" ? "Søk i dine retter" : "Søk i fellesbanken"}
+          placeholder={source === "mine" ? "Søk i dine retter" : source === "favorites" ? "Søk i forslagsbanken" : "Søk i fellesbanken"}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -84,9 +92,17 @@ export default function DishesPage() {
           ))}
         </div>
 
-        {!loading && list.length === 0 && (
+        {(source === "favorites" ? fav.loaded : !loading) && list.length === 0 && (
           <div className="card p-5 text-center text-sm text-stone-500">
-            {source === "mine" ? (
+            {source === "favorites" ? (
+              <>
+                <p className="font-medium text-stone-700">Forslagsbanken er tom</p>
+                <p className="mt-1">
+                  Trykk ♡ på en rett, eller «Husk denne» på en middag eller et forslag fra AI. Da havner den her, og dukker opp som hurtigvalg når dere legger
+                  til en middag.
+                </p>
+              </>
+            ) : source === "mine" ? (
               <>
                 <p className="font-medium text-stone-700">Ingen retter ennå</p>
                 <p className="mt-1">
@@ -106,10 +122,11 @@ export default function DishesPage() {
         <ul className="space-y-2 pb-4">
           {shown.map((d) => {
             const ingr = d.dish_ingredients ?? [];
-            const alreadyCopied = source === "shared" && mine.some((m) => m.copied_from === d.id);
+            const alreadyCopied = d.family_id !== family.id && mine.some((m) => m.copied_from === d.id);
+            const own = d.family_id === family.id;
             return (
-              <li key={d.id}>
-                <button className="card flex w-full items-start gap-3 p-4 text-left active:bg-stone-50" onClick={() => setEditing(d)}>
+              <li key={d.id} className="card flex items-start">
+                <button className="flex min-w-0 flex-1 items-start gap-3 p-4 pr-1 text-left active:bg-stone-50" onClick={() => setEditing(d)}>
                   <DishThumb
                     image={d.image_url}
                     url={d.url}
@@ -128,13 +145,14 @@ export default function DishesPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">
                       {d.name}
-                      {source === "mine" && d.visibility === "global" && <span className="ml-2 text-xs font-normal text-stone-400">🌍 Delt</span>}
+                      {own && d.visibility === "global" && <span className="ml-2 text-xs font-normal text-stone-400">🌍 Delt</span>}
+                      {!own && source === "favorites" && <span className="ml-2 text-xs font-normal text-stone-400">🌍 Fellesbanken</span>}
                       {alreadyCopied && <span className="ml-2 text-xs font-normal text-brand-700">✓ Kopiert</span>}
                     </span>
                     <span className="block truncate text-sm text-stone-500">
                       <RatingBadge ratings={ratings} k={{ dishId: d.id, url: d.url }} />
                       {summarize(ratings, { dishId: d.id, url: d.url }).avg ? " · " : ""}
-                      {d.link_only ? `⭐ Favoritt fra ${hostOf(d.url) ?? "lenke"}` : DISH_KIND_LABEL[d.kind]}
+                      {d.link_only ? `🔗 Fra ${hostOf(d.url) ?? "lenke"}` : DISH_KIND_LABEL[d.kind]}
                       {d.minutes && ` · ⏱ ${d.minutes} min`}
                       {ingr.length > 0 && ` · ${ingr.length} varer`}
                       {d.times_used > 0 && ` · brukt ${d.times_used} ${d.times_used === 1 ? "gang" : "ganger"}`}
@@ -142,6 +160,12 @@ export default function DishesPage() {
                     {ingr.length > 0 && <span className="mt-1 block truncate text-xs text-stone-400">{ingr.map((i) => i.name).join(", ")}</span>}
                   </span>
                 </button>
+                <HeartButton
+                  on={fav.isFavorite(d.id)}
+                  onToggle={() => fav.toggle(d, !fav.isFavorite(d.id))}
+                  label={d.name}
+                  className="mt-2 mr-1 h-11 w-11"
+                />
               </li>
             );
           })}
@@ -157,6 +181,7 @@ export default function DishesPage() {
         onSaved={() => {
           setEditing(null);
           load();
+          fav.reload();
         }}
       />
     </>

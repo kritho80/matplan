@@ -1,7 +1,8 @@
 "use client";
 
 import { StarRating, useRatings } from "@/components/star-rating";
-import { RecipeLinkCard } from "@/components/recipe-link-card";
+import { DishThumb, RecipeLinkCard } from "@/components/recipe-link-card";
+import { RememberButton, useDishFavorites } from "@/components/dish-favorites";
 import { isHttpUrl } from "@/lib/link-preview";
 import { AiPlanPanel, dayPrompt } from "@/components/ai-plan";
 import { planningNotes } from "@/lib/planning-notes";
@@ -82,6 +83,8 @@ function MealForm({
 }) {
   const { family, me, members } = useFamily();
   const { ratings } = useRatings();
+  const fav = useDishFavorites();
+  const [favBusy, setFavBusy] = useState(false);
   const [title, setTitle] = useState(meal?.title ?? "");
   const [recipeUrl, setRecipeUrl] = useState(meal?.recipe_url ?? "");
   const [servings, setServings] = useState<number>(
@@ -200,6 +203,7 @@ function MealForm({
       exclude,
       ratings,
       notes: planningNotes(family),
+      favorites: new Set(fav.favorites.map((f) => f.id)),
     });
     // Gått tom: begynn på nytt
     if (!list.length && exclude.size) {
@@ -212,6 +216,7 @@ function MealForm({
         familyId: family.id,
         ratings,
         notes: planningNotes(family),
+      favorites: new Set(fav.favorites.map((f) => f.id)),
       });
     }
     setShownIdeas(exclude);
@@ -259,6 +264,37 @@ function MealForm({
     setRecipeUrl("");
   }
 
+  // Lenken er husket i forslagsbanken (som egen rett) – middagen kobles til den retten
+  const rememberedLinkDish = isHttpUrl(recipeUrl)
+    ? fav.favorites.find(
+        (d) => d.url === recipeUrl.trim() && d.family_id === family.id,
+      )
+    : undefined;
+  const bankDish = selected ?? linkedDish;
+  const remembered = bankDish
+    ? fav.isFavorite(bankDish.id)
+    : fav.isLinkFavorite(recipeUrl);
+  const canRemember = !!bankDish || (isHttpUrl(recipeUrl) && !!title.trim());
+
+  async function toggleRemember() {
+    setFavBusy(true);
+    setError(null);
+    const err = bankDish
+      ? await fav.toggle(bankDish, !remembered)
+      : remembered
+        ? await fav.forgetLink(recipeUrl)
+        : await fav.rememberLink({
+            title: title.trim(),
+            url: recipeUrl.trim(),
+            category: guessDishCategory(
+              title,
+              lines.map((l) => l.name),
+            ),
+          });
+    if (err) setError(err);
+    setFavBusy(false);
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -272,7 +308,11 @@ function MealForm({
       recipe_url: recipeUrl.trim() || null,
       servings,
       notes: notes.trim() || null,
-      ...(selected ? { dish_id: selected.id } : {}),
+      ...(selected
+        ? { dish_id: selected.id }
+        : !meal?.dish_id && rememberedLinkDish
+          ? { dish_id: rememberedLinkDish.id }
+          : {}),
     };
     let mealId = meal?.id;
     if (meal) {
@@ -297,7 +337,7 @@ function MealForm({
     // Lagre som ny rett i banken med ingrediensene som hører til middagen
     // Hentet fra en oppskriftslenke: lagres bare som favoritt (tittel, lenke, kategori) – vi kopierer ikke oppskriften
     const asFavorite = isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport);
-    if (saveToBank && !selected && !meal?.dish_id) {
+    if (saveToBank && !selected && !meal?.dish_id && !rememberedLinkDish) {
       const { data: dish, error } = await supabase
         .from("dishes")
         .insert({
@@ -340,6 +380,8 @@ function MealForm({
         .from("meal_entries")
         .update({ dish_id: dish.id })
         .eq("id", mealId);
+      // Favoritt fra lenke havner også i forslagsbanken
+      if (asFavorite) await fav.toggle(dish.id, true);
     }
 
     setBusy(false);
@@ -554,6 +596,44 @@ function MealForm({
         )}
       </div>
 
+      {!meal && !selected && !title.trim() && !ideas && fav.favorites.length > 0 && (
+        <div>
+          <p className="label">♥ Forslagsbanken</p>
+          <ul className="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pb-1">
+            {fav.favorites.map((d) => (
+              <li key={d.id} className="w-28 shrink-0 snap-start">
+                <button
+                  type="button"
+                  className="block w-full text-left active:opacity-70"
+                  onClick={() => pick(d)}
+                >
+                  <DishThumb
+                    image={d.image_url}
+                    url={d.url}
+                    className="aspect-square w-full rounded-xl"
+                    fallback={
+                      <span
+                        className="flex aspect-square w-full items-center justify-center rounded-xl bg-rose-50 text-3xl"
+                        aria-hidden
+                      >
+                        {dishEmoji(
+                          d.category,
+                          d.name,
+                          (d.dish_ingredients ?? []).map((i) => i.name),
+                        ) ?? (d.kind === "ready_meal" ? "📦" : "🍳")}
+                      </span>
+                    }
+                  />
+                  <span className="mt-1 line-clamp-2 block text-sm leading-tight font-medium">
+                    {d.name}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {selected && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -577,7 +657,7 @@ function MealForm({
             <p className="text-xs text-stone-500">
               {fetchingLink
                 ? "Henter ingrediensene fra oppskriftssiden …"
-                : "⭐ Favoritt fra lenke – ingrediensene er hentet fra siden og lagt til under."}
+                : "🔗 Rett fra lenke – ingrediensene er hentet fra siden og lagt til under."}
             </p>
           ) : (selected.dish_ingredients ?? []).length > 0 ? (
             <p className="text-xs text-stone-500">
@@ -658,6 +738,20 @@ function MealForm({
           />
         )
       )}
+      {canRemember && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-stone-500">
+            {remembered
+              ? "Ligger i forslagsbanken – velg den raskt neste gang."
+              : "Husk retten i forslagsbanken, så finner dere den raskt igjen."}
+          </p>
+          <RememberButton
+            on={remembered}
+            busy={favBusy}
+            onToggle={toggleRemember}
+          />
+        </div>
+      )}
       {(meal || selected) && (
         <div>
           <span className="label">Stjerner</span>
@@ -698,7 +792,7 @@ function MealForm({
         </p>
       </div>
 
-      {!selected && !meal?.dish_id && (
+      {!selected && !meal?.dish_id && !rememberedLinkDish && (
         <div className="rounded-xl border border-stone-200 p-3">
           <label className="flex items-center gap-3 text-sm font-medium">
             <input
@@ -708,7 +802,7 @@ function MealForm({
               onChange={(e) => setSaveToBank(e.target.checked)}
             />
             {isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport)
-              ? "⭐ Lagre som favoritt i Retter"
+              ? "♥ Husk i forslagsbanken"
               : "Lagre i rettebanken"}
           </label>
           {saveToBank && isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport) && (

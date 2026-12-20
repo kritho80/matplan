@@ -5,7 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { addDays, fromISO, isoWeek, startOfWeek, toISO } from "@/lib/dates";
-import { DISH_CATEGORIES } from "@/lib/dish-categories";
+import { DISH_CATEGORIES, guessDishCategory } from "@/lib/dish-categories";
 import { parseRecipeLine } from "@/lib/items";
 import { matchGenericProducts } from "@/lib/match-products";
 import { itemCategory } from "@/lib/products";
@@ -55,6 +55,7 @@ Planlegge middager:
 2. Harde regler: aldri noe som strider mot en allergi eller diett. Allergiene kan være de 14 merkepliktige allergenene (gluten, skalldyr, egg, fisk, peanøtter, soya, melk, nøtter, selleri, sennep, sesam, sulfitt, lupin, bløtdyr) – tenk også på ingredienser som inneholder dem (melk → fløte, ost, smør; gluten → hvete, pasta, brød) og på kryssallergier som står i fritekst. Når noen i familien har allergier: minn brukeren kort på å sjekke ingrediensene og varedeklarasjonen selv. Unngå det noen ikke liker. Ikke gjenta middager fra de siste to ukene.
    Følg familiens faste regler i family.planning_notes (f.eks. «taco hver fredag», «fisk 2 ganger i uken») – de gjelder alle planer og forslag.
    Familien gir retter 1–5 stjerner (stars i konteksten). Ikke foreslå retter med snitt under 2,5. Ta gjerne med en eller to favoritter (4 eller mer) i uka når de ikke er servert de siste to ukene.
+   Forslagsbanken: retter familien har valgt å huske (in_suggestion_bank: true i dish_bank). Bruk dem gjerne i planer og forslag når de ikke er servert nylig. Når brukeren sier «husk denne» eller «lagre som favoritt», bruk remember_dinner.
 3. Varier hovedingrediens (kjøtt, kylling, fisk, vegetar, pasta …) og ikke samme kategori to dager på rad. Bruk gjerne retter fra rettebanken (dish_id) som familien har laget før, og finn nye oppskrifter på norske oppskriftssider (matprat.no, godt.no, tine.no, meny.no). Les en oppskrift med get_web_recipe før du legger den inn.
 4. Vis forslaget som en kort liste (ukedag og dato – middag – kilde – hvorfor) og spør om endringer før du lagrer.
 5. Lagre med save_week_plan (eller add_dinner for én middag). Ingrediensene skrives som «navn» + «mengde», f.eks. name «Kjøttdeig», quantity «400 g».
@@ -279,9 +280,10 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
   };
 }
 
-function summarizeDish(d: Dish, ratings: DishRating[] = []) {
+function summarizeDish(d: Dish, ratings: DishRating[] = [], bank?: Set<string>) {
   const r = summarize(ratings, { dishId: d.id, url: d.url });
   return {
+    in_suggestion_bank: bank?.has(d.id) || undefined,
     stars: r.avg !== null ? { average: Math.round(r.avg * 10) / 10, votes: r.count } : null,
     id: d.id,
     name: d.name,
@@ -327,7 +329,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const t = today();
       const start = from ?? toISO(addDays(fromISO(t), -14));
       const end = to ?? toISO(addDays(fromISO(t), 21));
-      const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week, ratings] =
+      const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week, ratings, { data: favs }] =
         await Promise.all([
           c.db.from("families").select("id,name,default_servings,settings").eq("id", c.familyId).single(),
           c.db.from("family_members").select("*").eq("family_id", c.familyId).order("created_at"),
@@ -348,7 +350,13 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           loadStaples(c),
           loadWeekData(c.familyId, toISO(startOfWeek(fromISO(start))), end, c.db),
           loadRatings(c.familyId, c.db),
+          c.db.from("family_dish_favorites").select("dish:dishes(*, dish_ingredients(*))").eq("family_id", c.familyId),
         ]);
+      const favDishes = ((favs as unknown as { dish: Dish | null }[]) ?? []).map((f) => f.dish).filter((d): d is Dish => !!d);
+      const bank = new Set(favDishes.map((d) => d.id));
+      const own = (dishes as Dish[]) ?? [];
+      // Husket fra fellesbanken (eller utenfor de 200 mest brukte) tas også med
+      const allDishes = [...own, ...favDishes.filter((d) => !own.some((o) => o.id === d.id))];
 
       const weeks: Record<string, unknown>[] = [];
       for (let m = startOfWeek(fromISO(start)); toISO(m) <= end; m = addDays(m, 7)) {
@@ -393,7 +401,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
         }),
         weeks,
         dish_categories: DISH_CATEGORIES.map((d) => d.id),
-        dish_bank: ((dishes as Dish[]) ?? []).map((d) => summarizeDish(d, ratings)),
+        dish_bank: allDishes.map((d) => ({ ...summarizeDish(d, ratings, bank), own: d.family_id === c.familyId })),
         rated_recipe_links: Object.values(
           ratings
             .filter((r) => !r.dish_id && r.recipe_url)
@@ -774,6 +782,71 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const err = await setRating(c.familyId, c.member.id, key, stars, c.db);
       if (err) return fail(err);
       return text({ rated: title ?? key.dishId ?? key.url, stars, by: c.member.display_name });
+    },
+  );
+
+  server.registerTool(
+    "remember_dinner",
+    {
+      title: "Husk i forslagsbanken",
+      description:
+        "Legger en rett eller oppskriftslenke i familiens forslagsbank («husk denne», favoritt), så den raskt kan velges i appen senere. Angi dish_id fra rettebanken, eller title + recipe_url for en oppskrift fra nettet (lagres som rett fra lenke uten ingredienser). forget: true fjerner den fra forslagsbanken.",
+      inputSchema: {
+        dish_id: z.string().uuid().optional(),
+        title: z.string().min(1).max(200).optional().describe("Navnet på retten (for recipe_url)"),
+        recipe_url: z.string().url().optional(),
+        category: z.string().optional().describe("Hovedkategori, se dish_categories"),
+        forget: z.boolean().optional(),
+      },
+    },
+    async ({ dish_id, title, recipe_url, category, forget }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      let id = dish_id ?? null;
+      let name = title ?? null;
+      if (!id && recipe_url) {
+        const { data: existing } = await c.db
+          .from("dishes")
+          .select("id,name")
+          .eq("family_id", c.familyId)
+          .eq("url", recipe_url)
+          .limit(1)
+          .maybeSingle();
+        if (existing) {
+          id = existing.id;
+          name = existing.name;
+        } else if (forget) {
+          return fail("Fant ikke lenken i forslagsbanken.");
+        } else {
+          if (!title) return fail("Angi title sammen med recipe_url.");
+          const cat = DISH_CATEGORIES.some((d) => d.id === category) ? category : guessDishCategory(title, []);
+          const { data, error } = await c.db
+            .from("dishes")
+            .insert({
+              family_id: c.familyId,
+              name: title.trim(),
+              kind: "recipe",
+              link_only: true,
+              url: recipe_url,
+              category: cat,
+              created_by: c.member.id,
+            })
+            .select("id")
+            .single();
+          if (error) return fail(error.message);
+          id = data.id;
+        }
+      }
+      if (!id) return fail("Angi dish_id eller recipe_url.");
+      const db = c.db.from("family_dish_favorites");
+      const { error } = forget
+        ? await db.delete().eq("family_id", c.familyId).eq("dish_id", id)
+        : await db.upsert(
+            { family_id: c.familyId, dish_id: id, created_by: c.member.id },
+            { onConflict: "family_id,dish_id", ignoreDuplicates: true },
+          );
+      if (error) return fail(error.message);
+      return text({ dish_id: id, title: name, in_suggestion_bank: !forget });
     },
   );
 

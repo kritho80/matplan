@@ -33,6 +33,7 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Basisvarer: `family_staples` per husstand. Global standardliste = `products.staple_default` (generelle varer). `ensure_family_staples(fid)` kopierer standardlisten inn første gang (flagg i `families.settings.staples_initialized`). Ingredienser som matcher (`isStaple()` i `src/lib/staples.ts`) merkes «Har» når de legges på en middag.
 - Handlelistestatus: `needed` | `have` (har allerede) | `bought` (handlet).
 - Stjerner: `dish_ratings` (1–5 per medlem) på `dish_id` eller `recipe_url` (middager fra lenke). `summarize()` i `src/lib/ratings.ts` slår sammen rett + lenken dens. Brukes i forslag (`suggest.ts`) og MCP-konteksten. `StarRating`/`RatingBadge`/`useRatings` i `src/components/star-rating.tsx`.
+- Forslagsbanken (Thomas 2026-12-20): `family_dish_favorites` (family_id, dish_id) – retter og lenker familien vil huske (♥ «Husk denne»). En lenke som ikke er en rett fra før lagres som `link_only`-rett (`dishForLink()`), og nye `link_only`-retter legges i banken automatisk. `useDishFavorites()`/`HeartButton`/`RememberButton` i `src/components/dish-favorites.tsx`. Vises som hurtigvalg øverst i middagsskjemaet, som fane «♥ Forslag» i Retter, med «Husk denne» på AI-forslagskort, løftes i ✨-forslagene, og som `in_suggestion_bank` + verktøyet `remember_dinner` i MCP.
 - Bilde/kilde fra lenke: `RecipeLinkCard` og `DishThumb` (`src/components/recipe-link-card.tsx`) henter forhåndsvisning live via `useLinkPreview()`.
 
 ## Tilkobling for egen Claude (MCP)

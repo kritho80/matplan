@@ -4,6 +4,7 @@ import { useState } from "react";
 import { chooseSuggestion, clearSuggestions } from "@/lib/meal-suggestions";
 import { useLinkPreview } from "@/lib/link-preview";
 import { dishEmoji } from "@/lib/dish-categories";
+import { RememberButton, useDishFavorites } from "@/components/dish-favorites";
 import type { MealSuggestion } from "@/lib/types";
 
 /** Forslagskort fra AI på en dag: bilde, tittel, kilde · tid · porsjoner, lenke og «Velg». */
@@ -20,11 +21,27 @@ export function DaySuggestions({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fav = useDishFavorites();
+
+  async function remember(s: MealSuggestion) {
+    const on = s.dish_id ? fav.isFavorite(s.dish_id) : fav.isLinkFavorite(s.recipe_url);
+    setBusy(`fav:${s.id}`);
+    setError(null);
+    const err = s.dish_id
+      ? await fav.toggle(s.dish_id, !on)
+      : on
+        ? await fav.forgetLink(s.recipe_url!)
+        : await fav.rememberLink({ title: s.title, url: s.recipe_url! });
+    setBusy(null);
+    if (err) setError(err);
+  }
 
   async function choose(s: MealSuggestion) {
     setBusy(s.id);
     setError(null);
-    const res = await chooseSuggestion(s, memberId);
+    // Husket lenke: middagen kobles til retten i forslagsbanken
+    const linked = !s.dish_id && s.recipe_url ? fav.favorites.find((d) => d.url === s.recipe_url && d.family_id === s.family_id) : undefined;
+    const res = await chooseSuggestion(linked ? { ...s, dish_id: linked.id } : s, memberId);
     setBusy(null);
     if ("error" in res) return setError(res.error);
     onChanged(res.note);
@@ -43,7 +60,14 @@ export function DaySuggestions({
       <p className="mb-2 text-xs font-semibold tracking-wide text-brand-700 uppercase">✨ Forslag fra AI – velg ett</p>
       <ul className="divide-y divide-stone-100">
         {suggestions.map((s) => (
-          <SuggestionCard key={s.id} s={s} busy={busy} onChoose={() => choose(s)} />
+          <SuggestionCard
+            key={s.id}
+            s={s}
+            busy={busy}
+            onChoose={() => choose(s)}
+            remembered={s.dish_id ? fav.isFavorite(s.dish_id) : fav.isLinkFavorite(s.recipe_url)}
+            onRemember={s.dish_id || s.recipe_url ? () => remember(s) : undefined}
+          />
         ))}
       </ul>
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -59,7 +83,19 @@ export function DaySuggestions({
   );
 }
 
-function SuggestionCard({ s, busy, onChoose }: { s: MealSuggestion; busy: string | null; onChoose: () => void }) {
+function SuggestionCard({
+  s,
+  busy,
+  onChoose,
+  remembered,
+  onRemember,
+}: {
+  s: MealSuggestion;
+  busy: string | null;
+  onChoose: () => void;
+  remembered: boolean;
+  onRemember?: () => void;
+}) {
   // Bilde, tid og porsjoner hentes fra oppskriftssiden når kortet vises – vi lagrer dem ikke
   const preview = useLinkPreview(s.recipe_url);
 
@@ -87,7 +123,7 @@ function SuggestionCard({ s, busy, onChoose }: { s: MealSuggestion; busy: string
         <p className="leading-snug font-semibold">{s.title}</p>
         {meta && <p className="text-sm text-stone-500">{meta}</p>}
         {s.reason && <p className="mt-0.5 text-xs text-stone-500">{s.reason}</p>}
-        <div className="mt-1.5 flex items-center gap-3">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2">
           <button
             type="button"
             className="btn-primary min-h-9 px-4 py-1.5 text-sm"
@@ -101,6 +137,7 @@ function SuggestionCard({ s, busy, onChoose }: { s: MealSuggestion; busy: string
               Vis oppskrift ↗
             </a>
           )}
+          {onRemember && <RememberButton on={remembered} busy={busy === `fav:${s.id}`} onToggle={onRemember} />}
         </div>
       </div>
     </li>

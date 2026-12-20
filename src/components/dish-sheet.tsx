@@ -5,6 +5,7 @@ import { StarRating } from "@/components/star-rating";
 import { hostOf, isHttpUrl } from "@/lib/link-preview";
 import { useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
+import { setDishFavorite } from "@/lib/dish-favorites";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { useAllergyCheck } from "@/components/allergy-name";
@@ -197,6 +198,8 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
         .single();
       if (error) return fail(error.message);
       id = data.id;
+      // Ny rett fra lenke havner i forslagsbanken
+      if (linkOnly) await setDishFavorite(family.id, me.id, id!, true);
     }
     const rows = (linkOnly ? [] : ingredients)
       .filter((i) => i.name.trim())
@@ -305,7 +308,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
       </div>
       {linkOnly && (
         <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
-          <p className="font-medium text-amber-900">⭐ Favoritt fra lenke</p>
+          <p className="font-medium text-amber-900">🔗 Rett fra lenke</p>
           <p className="text-amber-900/80">
             Vi lagrer bare navnet, lenken, kategorien og stjernene deres – ikke oppskriften. Ingrediensene hentes fra
             siden hver gang dere bruker retten på en dag.
