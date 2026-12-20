@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Sheet } from "@/components/sheet";
 import type { OdaSendLine, OdaSendResult } from "@/lib/oda";
@@ -158,7 +159,12 @@ export function OdaSend({ lines, ready }: { lines: OdaSendLine[]; ready: boolean
                 Koble fra Oda-kontoen
               </button>
             )}
-            <p className="text-xs text-stone-400">Matplan fungerer med Oda, men er ikke laget av Oda.</p>
+            <p className="text-xs text-stone-400">
+              Matplan fungerer med Oda, men er ikke laget av Oda.{" "}
+              <Link href="/personvern" className="underline">
+                Personvern
+              </Link>
+            </p>
           </div>
         )}
       </Sheet>

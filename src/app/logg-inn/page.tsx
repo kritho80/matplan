@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { LoginForm } from "./login-form";
 
 export default function LoginPage() {
@@ -12,6 +13,11 @@ export default function LoginPage() {
       <Suspense>
         <LoginForm />
       </Suspense>
+      <p className="mt-8 text-center text-xs text-stone-400">
+        <Link href="/personvern" className="underline">
+          Personvern
+        </Link>
+      </p>
     </main>
   );
 }

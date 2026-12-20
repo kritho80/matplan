@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -324,6 +325,11 @@ function FamilyPageInner() {
               <SetPin initialOpen={newPin} />
             </div>
           </div>
+          <p className="mt-3 text-center text-xs text-stone-400">
+            <Link href="/personvern" className="underline">
+              Personvernerklæring
+            </Link>
+          </p>
         </section>
       </div>
 
