@@ -32,9 +32,14 @@ export function parseAmount(quantity: string | null | undefined): Amount | null 
   return c ? { value: c.count, base: "stk" } : null;
 }
 
-/** Pakningsstørrelsen til et produkt i grunnenhet. */
-export function packSize(p: Pick<Product, "amount" | "unit"> | null | undefined): Amount | null {
-  if (!p?.amount || !p.unit) return null;
+/**
+ * Pakningsstørrelsen til et produkt i grunnenhet. Generelle varer har ingen pakning
+ * (Thomas 2026-12-20: «Kyllingfilet» har ingen vekt som vare) – bare mengden fra oppskriften gjelder.
+ */
+export function packSize(
+  p: (Pick<Product, "amount" | "unit"> & { kind?: Product["kind"] }) | null | undefined,
+): Amount | null {
+  if (!p?.amount || !p.unit || p.kind === "generic") return null;
   if (p.unit === "stk") return { value: p.amount, base: "stk" };
   const t = TO_BASE[p.unit];
   return t ? { value: p.amount * t.factor, base: t.base } : null;
