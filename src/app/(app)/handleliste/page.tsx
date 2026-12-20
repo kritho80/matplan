@@ -1039,7 +1039,7 @@ function ItemRow({
                 {summary?.packs && ` (${summary.packs})`}
               </span>
             )}
-            {!summary?.packs && packs !== null && packs > 1 && (
+            {!summary?.packs && packs !== null && packs >= 1 && (
               <span className="font-semibold text-stone-700">
                 {" "}
                 · {packs} pk
@@ -1134,7 +1134,7 @@ function ItemRow({
               −
             </button>
           )}
-          {counted.count > 1 && (
+          {counted.count >= 1 && (
             <span
               className="min-w-7 text-center text-sm font-semibold tabular-nums"
               aria-label="Antall"
