@@ -1,4 +1,4 @@
-import { stripBrand } from "@/lib/brands";
+import { canonicalName, stripBrand } from "@/lib/brands";
 
 /** Norske enheter (og vanlige varianter) → kortform. */
 const UNIT_ALIASES: Record<string, string> = {
@@ -90,7 +90,7 @@ export function parseRecipeLine(line: string): { name: string; quantity: string 
   for (let i = 0; i < 3; i++) name = name.replace(PREP_SUFFIX, "").replace(PREP_PREFIX, "").trim();
   if (!name) name = p.name;
   if (lead && p.quantity && !SIZE_WORDS.test(lead[1])) name = `${lead[1].toLowerCase()} ${name.toLowerCase()}`;
-  return { quantity: p.quantity, name: stripBrand(capitalize(name)) };
+  return { quantity: p.quantity, name: canonicalName(stripBrand(capitalize(name))) };
 }
 
 function capitalize(s: string) {

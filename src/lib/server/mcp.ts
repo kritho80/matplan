@@ -8,7 +8,7 @@ import { WEEKDAYS, addDays, fromISO, isoWeek, startOfWeek, toISO } from "@/lib/d
 import { wantsQuick } from "@/lib/day-notes";
 import { DISH_CATEGORIES, guessDishCategory } from "@/lib/dish-categories";
 import { parseRecipeLine } from "@/lib/items";
-import { stripBrand } from "@/lib/brands";
+import { canonicalName, stripBrand } from "@/lib/brands";
 import { matchGenericProducts } from "@/lib/match-products";
 import { itemCategory } from "@/lib/products";
 import { isStaple } from "@/lib/staples";
@@ -163,7 +163,7 @@ async function matchProducts(ctx: Ctx, lines: { name: string; quantity?: string 
 async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean | "also", staples: FamilyStaple[]) {
   const { db, familyId } = ctx;
   let lines = input.ingredients?.map((i) => ({
-    name: stripBrand(i.name.trim()),
+    name: canonicalName(stripBrand(i.name.trim())),
     quantity: i.quantity?.trim() || null,
     pantry: i.pantry ?? false,
     product_id: null as string | null,
