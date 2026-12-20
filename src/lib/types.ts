@@ -116,6 +116,7 @@ export type ProductUnit = "g" | "kg" | "ml" | "cl" | "dl" | "l" | "stk";
 export type ProductSource = "manual" | "kassalapp" | "openfoodfacts";
 /** generic = vare uten merke (f.eks. «Lettmelk»), som vi eier dataene til selv. */
 export type ProductKind = "branded" | "generic";
+export type PhotoSource = "unsplash" | "pexels";
 
 /** Felles produktregister – delt mellom alle familier. */
 export type Product = {
@@ -127,6 +128,11 @@ export type Product = {
   unit: ProductUnit | null;
   category: string | null;
   image_url: string | null;
+  /** Fotobilde til generelle varer: hentet fra Unsplash/Pexels, vises fra kilden. */
+  image_source?: PhotoSource | null;
+  /** Fotografens navn og lenke til bildet (kreditering). */
+  image_credit?: string | null;
+  image_credit_url?: string | null;
   ean: string | null;
   allergens: string[];
   may_contain: string[];

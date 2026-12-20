@@ -10,6 +10,8 @@ import { SetPin } from "@/components/set-pin";
 import { QRCodeSVG } from "qrcode.react";
 import { StaplesEditor } from "@/components/staples-editor";
 import { ProductPrefsEditor } from "@/components/product-prefs-editor";
+import { GenericPhotosEditor, PhotoCredits } from "@/components/generic-photos";
+import { isAppAdmin } from "@/lib/dishes";
 import { planningNotes } from "@/lib/planning-notes";
 import { Connections } from "@/components/connections";
 import { FavoritesTab, HistoryTab } from "@/components/family-history";
@@ -44,6 +46,10 @@ function FamilyPageInner() {
   const [servings, setServings] = useState(family.default_servings);
   const [notes, setNotes] = useState(planningNotes(family));
   const [notesSaved, setNotesSaved] = useState(false);
+  const [appAdmin, setAppAdmin] = useState(false);
+  useEffect(() => {
+    isAppAdmin().then(setAppAdmin);
+  }, []);
   const [copied, setCopied] = useState<string | null>(null);
 
   const loadInvites = useCallback(async () => {
@@ -306,10 +312,19 @@ function FamilyPageInner() {
           <ProductPrefsEditor />
         </section>
 
+        {appAdmin && (
+          <section id="varebilder">
+            <h2 className="mb-2 font-semibold">Bilder av generelle varer</h2>
+            <GenericPhotosEditor />
+          </section>
+        )}
+
         <section id="tilkoblinger">
           <h2 className="mb-2 font-semibold">Tilkoblinger</h2>
           <Connections />
         </section>
+
+        <PhotoCredits />
 
         <section className="pb-6">
           <h2 className="mb-2 font-semibold">Konto</h2>
