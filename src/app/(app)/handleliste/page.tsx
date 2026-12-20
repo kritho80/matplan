@@ -6,6 +6,8 @@ import { useFamily } from "@/components/family-provider";
 import { useAllergyCheck } from "@/components/allergy-name";
 import { BrandSheet } from "@/components/brand-sheet";
 import { FavoritesSheet, useFavorites } from "@/components/favorites-sheet";
+import { FamilyListsSheet } from "@/components/family-lists";
+import { addListItemsToShopping, neededKeys } from "@/lib/family-lists";
 import { genericIdOf, setProductPref, switchItems } from "@/lib/product-prefs";
 import { loadProductPrefs, type ProductPrefs } from "@/lib/week-sync";
 import { PageHeader } from "@/components/page-header";
@@ -83,6 +85,7 @@ export default function ShoppingListPage() {
   const [brandItem, setBrandItem] = useState<Row | null>(null);
   const { isFavorite, toggle: toggleFavorite } = useFavorites();
   const [favoritesOpen, setFavoritesOpen] = useState(false);
+  const [listsOpen, setListsOpen] = useState(false);
   const reloadPrefs = useCallback(async () => {
     setPrefs(await loadProductPrefs(family.id));
   }, [family.id]);
@@ -571,11 +574,26 @@ export default function ShoppingListPage() {
         )
       )}
 
-      <div className="mx-4 mt-3">
+      <div className="mx-4 mt-3 grid grid-cols-2 gap-2">
         <button type="button" className="btn-secondary w-full" onClick={() => setFavoritesOpen(true)}>
           ⭐ Favoritter
         </button>
+        <button type="button" className="btn-secondary w-full" onClick={() => setListsOpen(true)}>
+          📋 Faste lister
+        </button>
       </div>
+      <FamilyListsSheet
+        open={listsOpen}
+        onClose={() => setListsOpen(false)}
+        inList={neededKeys(items)}
+        prefs={prefs}
+        onAdd={async (list) => {
+          const rows = await addListItemsToShopping(family.id, me.id, list, prefs);
+          const ps = list.flatMap((i) => (i.product ? [i.product] : []));
+          setProducts((prev) => ({ ...prev, ...Object.fromEntries(ps.map((p) => [p.id, p])), ...Object.fromEntries(Object.values(prefs).map((p) => [p.id, p])) }));
+          setItems((prev) => mergeRows(prev, rows));
+        }}
+      />
       <FavoritesSheet
         open={favoritesOpen}
         onClose={() => setFavoritesOpen(false)}
