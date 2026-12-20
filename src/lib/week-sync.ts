@@ -316,6 +316,30 @@ export async function syncWeek(
 }
 
 /**
+ * Legger én middag i handlelisten (bare varene til den middagen, resten av uken røres ikke).
+ * Svarer med en feilmelding, eller null.
+ */
+export async function syncMeal(
+  familyId: string,
+  memberId: string,
+  mealId: string,
+  date: string,
+  supabase: SupabaseClient = getSupabase(),
+) {
+  const data = await loadWeekData(familyId, date, date, supabase);
+  const meals = data.meals.filter((m) => m.id === mealId);
+  const ids = new Set(meals.map((m) => m.id));
+  const sync = computeWeek(
+    meals,
+    data.ingredients.filter((i) => ids.has(i.meal_entry_id)),
+    data.items.filter((i) => i.meal_entry_id && ids.has(i.meal_entry_id)),
+    null,
+    data.prefs,
+  );
+  return syncWeek(familyId, memberId, sync, supabase);
+}
+
+/**
  * Merk middager som handlet (eller angre).
  * Handlet: varene middagene har i handlelisten fjernes, og ingrediensene legges ikke inn igjen.
  * Angre: middagene blir vanlige igjen og kan legges i handlelisten på nytt.

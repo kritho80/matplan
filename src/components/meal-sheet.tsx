@@ -15,7 +15,12 @@ import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, addDays, fromISO, shortDate, toISO } from "@/lib/dates";
 import { RecipeImportButton } from "@/components/recipe-import-button";
-import { importRecipe, recipeDraftsWithProducts } from "@/lib/recipes";
+import { RecipeSearch } from "@/components/recipe-search";
+import {
+  importRecipe,
+  recipeDraftsWithProducts,
+  type ImportedRecipe,
+} from "@/lib/recipes";
 import { suggestDishes, type NearbyMeal, type Suggestion } from "@/lib/suggest";
 import {
   DISH_KIND_LABEL,
@@ -26,7 +31,7 @@ import {
 } from "@/lib/types";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { isStaple, loadStaples } from "@/lib/staples";
-import { setMealsShopped } from "@/lib/week-sync";
+import { setMealsShopped, syncMeal } from "@/lib/week-sync";
 import type { FamilyStaple } from "@/lib/types";
 import {
   ingredientToDraft,
@@ -183,6 +188,48 @@ function MealForm({
   // Bilde hentet fra en oppskriftslenke (lagres på retten hvis den legges i Retter)
   const [importedMinutes, setImportedMinutes] = useState<number | null>(null);
   const [askAi, setAskAi] = useState(false);
+  // 🛒 Legg middagens varer i handlelisten med en gang (ellers via «Legg i handlelisten» på uken)
+  const [addToList, setAddToList] = useState(false);
+  const [searchImport, setSearchImport] = useState<{
+    busy: boolean;
+    text: string | null;
+    ok: boolean;
+  }>({ busy: false, text: null, ok: true });
+
+  /** Oppskrift hentet fra en lenke: navn, porsjoner og ingredienser inn i skjemaet. */
+  async function applyImport(r: ImportedRecipe) {
+    setTitle(r.name);
+    setRecipeUrl(r.url);
+    if (r.servings) setServings(r.servings);
+    setImportedMinutes(r.minutes);
+    const drafts = await recipeDraftsWithProducts(r);
+    setLines((prev) => [
+      ...prev.filter((l) => !l.fromImport),
+      ...drafts.map((d) => ({ ...d, fromImport: true })),
+    ]);
+    if (!meal?.dish_id) {
+      setSaveToBank(true);
+      setBankKind("recipe");
+    }
+  }
+
+  /** Lenke valgt fra «🔎 Finn oppskrift»: hent oppskriften og legg varene i handlelisten ved lagring. */
+  async function importFromSearch(url: string) {
+    setRecipeUrl(url);
+    setSearchImport({ busy: true, text: null, ok: true });
+    const r = await importRecipe(url);
+    if ("error" in r) {
+      setSearchImport({ busy: false, text: r.error, ok: false });
+      return;
+    }
+    await applyImport(r);
+    setAddToList(true);
+    setSearchImport({
+      busy: false,
+      ok: true,
+      text: `Hentet «${r.name}» fra ${r.source}: ${r.ingredients.length} ingredienser. Se over varene og trykk «Legg til».`,
+    });
+  }
 
   // ✨ Forslag fra rettebanken
   const [ideas, setIdeas] = useState<Suggestion[] | null>(null);
@@ -392,6 +439,11 @@ function MealForm({
         .eq("id", mealId);
       // Favoritt fra lenke havner også i forslagsbanken
       if (asFavorite) await fav.toggle(dish.id, true);
+    }
+
+    if (addToList && !meal?.shopped_at) {
+      const e3 = await syncMeal(family.id, me.id, mealId!, date);
+      if (e3) return fail(`Middagen er lagret, men varene kom ikke i handlelisten: ${e3}`);
     }
 
     setBusy(false);
@@ -698,6 +750,28 @@ function MealForm({
         </div>
       )}
 
+      {!selected && !linkedDish && !isHttpUrl(recipeUrl) && !searchImport.busy && (
+        <RecipeSearch
+          query={title}
+          date={date}
+          dayNote={dayNote}
+          onLink={importFromSearch}
+        />
+      )}
+      {(searchImport.busy || searchImport.text) && (
+        <p
+          className={`rounded-xl px-3 py-2 text-sm ${
+            searchImport.busy
+              ? "bg-stone-100 text-stone-600"
+              : searchImport.ok
+                ? "bg-brand-50 text-brand-800"
+                : "bg-red-50 text-red-700"
+          }`}
+        >
+          {searchImport.busy ? "Henter oppskriften …" : searchImport.text}
+        </p>
+      )}
+
       <div className="grid grid-cols-[1fr_6rem] gap-3">
         <div>
           <label className="label" htmlFor="url">
@@ -715,21 +789,7 @@ function MealForm({
           {!selected && (
             <RecipeImportButton
               url={recipeUrl}
-              onImported={async (r) => {
-                setTitle(r.name);
-                setRecipeUrl(r.url);
-                if (r.servings) setServings(r.servings);
-                setImportedMinutes(r.minutes);
-                const drafts = await recipeDraftsWithProducts(r);
-                setLines((prev) => [
-                  ...prev.filter((l) => !l.fromImport),
-                  ...drafts.map((d) => ({ ...d, fromImport: true })),
-                ]);
-                if (!meal?.dish_id) {
-                  setSaveToBank(true);
-                  setBankKind("recipe");
-                }
-              }}
+              onImported={applyImport}
             />
           )}
         </div>
@@ -809,10 +869,30 @@ function MealForm({
           onChange={setLines}
           isBasis={(l) => !!staples && isStaple(staples, l)}
         />
-        <p className="mt-1 text-xs text-stone-400">
-          Varene legges i handlelisten når du trykker «Legg i handlelisten» på
-          uken.
-        </p>
+        {lines.some((l) => l.name.trim()) && !meal?.shopped_at ? (
+          <label className="mt-3 flex items-start gap-3 rounded-xl border border-stone-200 p-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600"
+              checked={addToList}
+              onChange={(e) => setAddToList(e.target.checked)}
+            />
+            <span>
+              <span className="block font-medium">
+                🛒 Legg varene i handlelisten nå
+              </span>
+              <span className="block text-xs text-stone-500">
+                Bare denne middagen. Varer merket «Har» kommer ikke som noe å
+                kjøpe.
+              </span>
+            </span>
+          </label>
+        ) : (
+          <p className="mt-1 text-xs text-stone-400">
+            Varene legges i handlelisten når du trykker «Legg i handlelisten» på
+            uken.
+          </p>
+        )}
       </div>
 
       {!selected && !meal?.dish_id && !rememberedLinkDish && (

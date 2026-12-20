@@ -13,7 +13,7 @@ type Line = { name: string; quantity: string | null; pantry?: boolean; product_i
 export async function chooseSuggestion(
   s: MealSuggestion,
   memberId: string,
-): Promise<{ error: string } | { note: string | null }> {
+): Promise<{ error: string } | { note: string | null; mealId: string }> {
   const supabase = getSupabase();
   let lines: Line[] = [];
   let servings: number | null = null;
@@ -76,7 +76,7 @@ export async function chooseSuggestion(
     if (e2) return { error: e2.message };
   }
   const err = await clearSuggestions(s.family_id, s.date);
-  return err ? { error: err } : { note };
+  return err ? { error: err } : { note, mealId: meal.id };
 }
 
 export async function clearSuggestions(familyId: string, date: string): Promise<string | null> {

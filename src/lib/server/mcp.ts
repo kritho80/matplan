@@ -68,6 +68,7 @@ Kommentar per dag: sier brukeren at de skal bort, har trening e.l. en dag, lagre
 
 Forslag til én dag («foreslå middag til tirsdag»):
 - Finn 3 varierte forslag (helst minst ett fra rettebanken og ett fra en oppskriftsside) og lagre dem med suggest_dinners. Da vises de som kort på dagen i appen, med bilde, kilde og tid, og familien velger der. Ikke legg inn middagen selv med add_dinner når brukeren ber om forslag.
+- Vet familien hvilken rett de vil ha («finn oppskrifter på pinnekjøtt til lørdag»): finn 3 ulike oppskrifter på den retten (gjerne fra forskjellige oppskriftssider, les dem med get_web_recipe) og lagre dem med suggest_dinners. Når de trykker «Velg» i appen, kan varene legges rett i handlelisten.
 
 Datoer er YYYY-MM-DD. Uker starter mandag.`;
 

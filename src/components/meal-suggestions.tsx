@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { chooseSuggestion, clearSuggestions } from "@/lib/meal-suggestions";
+import { syncMeal } from "@/lib/week-sync";
 import { useLinkPreview } from "@/lib/link-preview";
 import { dishEmoji } from "@/lib/dish-categories";
 import { RememberButton, useDishFavorites } from "@/components/dish-favorites";
@@ -22,6 +23,8 @@ export function DaySuggestions({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fav = useDishFavorites();
+  // Varene til middagen du velger legges rett i handlelisten (kan slås av)
+  const [addToList, setAddToList] = useState(true);
 
   async function remember(s: MealSuggestion) {
     const on = s.dish_id ? fav.isFavorite(s.dish_id) : fav.isLinkFavorite(s.recipe_url);
@@ -42,9 +45,17 @@ export function DaySuggestions({
     // Husket lenke: middagen kobles til retten i forslagsbanken
     const linked = !s.dish_id && s.recipe_url ? fav.favorites.find((d) => d.url === s.recipe_url && d.family_id === s.family_id) : undefined;
     const res = await chooseSuggestion(linked ? { ...s, dish_id: linked.id } : s, memberId);
+    if ("error" in res) {
+      setBusy(null);
+      return setError(res.error);
+    }
+    let note = res.note;
+    if (addToList) {
+      const err = await syncMeal(s.family_id, memberId, res.mealId, s.date);
+      if (err) note = `Middagen er lagt inn, men varene kom ikke i handlelisten: ${err}`;
+    }
     setBusy(null);
-    if ("error" in res) return setError(res.error);
-    onChanged(res.note);
+    onChanged(note);
   }
 
   async function dismiss() {
@@ -70,6 +81,15 @@ export function DaySuggestions({
           />
         ))}
       </ul>
+      <label className="flex min-h-11 items-center gap-3 text-sm text-stone-700">
+        <input
+          type="checkbox"
+          className="h-5 w-5 accent-brand-600"
+          checked={addToList}
+          onChange={(e) => setAddToList(e.target.checked)}
+        />
+        🛒 Legg varene i handlelisten når jeg velger
+      </label>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex justify-between pt-1 text-sm">
         <button type="button" className="btn-ghost -ml-2 text-stone-500" onClick={onAddOwn}>
