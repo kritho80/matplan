@@ -23,6 +23,14 @@ export function dayPrompt(date: string, note?: string | null) {
   return `Foreslå 3 middager til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
+/** Tekst til AI-en når familien vet hvilken rett de vil ha, f.eks. «pinnekjøtt». */
+export function dishPrompt(date: string, dish: string, note?: string | null) {
+  const d = fromISO(date);
+  const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
+  const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
+  return `Finn 3 oppskrifter på «${dish.trim()}» til ${day} ${shortDate(d)}${extra} på norske oppskriftssider med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
+}
+
 export function AiPlanPanel({ prompt }: { prompt: string }) {
   const [copied, setCopied] = useState(false);
   const q = encodeURIComponent(prompt);
