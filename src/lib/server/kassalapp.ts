@@ -115,7 +115,7 @@ function mapProduct(p: KassalProduct): ExternalProduct | null {
     amount: p.weight && unit ? p.weight : null,
     unit: p.weight && unit ? unit : null,
     // Butikkens kategorinavn (alle nivåer) + produktnavn → vår butikkategori
-    category: guessCategory(p.name, cats.map((c) => c.name).filter(Boolean).join(" ")),
+    category: storeCategory(p.name, cats.map((c) => c.name).filter(Boolean).join(" ")),
     image_url: p.image ?? null,
     ean: p.ean ?? null,
     allergens,
@@ -127,6 +127,15 @@ function mapProduct(p: KassalProduct): ExternalProduct | null {
     price: p.current_price ?? null,
     store: p.store?.name ?? null,
   };
+}
+
+/**
+ * Butikkens egen kategori vinner over ord i produktnavnet: «Grønn te m/sitron» ligger under te
+ * (drikke), selv om navnet inneholder «sitron». Navnet brukes bare når butikkategorien ikke sier noe.
+ */
+function storeCategory(name: string, storeCats: string) {
+  const fromStore = storeCats ? guessCategory("", storeCats) : "annet";
+  return fromStore !== "annet" ? fromStore : guessCategory(name);
 }
 
 type BulkStore = {
