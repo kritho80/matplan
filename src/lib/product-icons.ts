@@ -348,8 +348,38 @@ const ICONS: Record<string, string> = {
   "smertestillende": "💊",
 };
 
+/** Entallsformer og andre navn som brukes i oppskrifter («1 gulrot», «revet gulrot»). */
+const ALIASES: Record<string, string> = {
+  "gulrot": "gulrøtter",
+  "eple": "epler",
+  "banan": "bananer",
+  "pære": "pærer",
+  "appelsin": "appelsiner",
+  "klementin": "klementiner",
+  "tomat": "tomater",
+  "potet": "poteter",
+  "løk": "gul løk",
+  "hvitløksfedd": "hvitløk",
+  "chili": "rød chili",
+  "plomme": "plommer",
+  "nektarin": "nektariner",
+  "maiskolbe": "maiskolber",
+};
+
+const KEYS = [...Object.keys(ICONS), ...Object.keys(ALIASES)].sort((a, b) => b.length - a.length);
+
+function lookup(name: string): string | undefined {
+  const n = name.trim().toLowerCase();
+  const exact = ICONS[n] ?? ICONS[ALIASES[n] ?? ""];
+  if (exact) return exact;
+  // «Gulrot, revet» / «2 gulrøtter (ca. 200 g)»: finn lengste kjente vare som står som eget ord
+  const words = ` ${n.replace(/[^a-zæøå0-9 -]+/g, " ").replace(/\s+/g, " ")} `;
+  const key = KEYS.find((k) => words.includes(` ${k} `));
+  return key ? (ICONS[key] ?? ICONS[ALIASES[key]]) : undefined;
+}
+
 export function productIcon(p: Pick<Product, "name" | "category">): string {
-  return ICONS[p.name.trim().toLowerCase()] ?? CATEGORY_BY_ID[guessCategory(p.name, p.category)].emoji;
+  return lookup(p.name) ?? CATEGORY_BY_ID[guessCategory(p.name, p.category)].emoji;
 }
 
 /** Bakgrunnsfarge per kategori, så ikonene er lette å skille. */

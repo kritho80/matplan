@@ -18,6 +18,7 @@ const SYNONYMS: Record<string, string> = {
   "crème fraiche": "crème fraîche",
   "lett melk": "lettmelk",
   "hel melk": "helmelk",
+  gulrot: "gulrøtter",
 };
 
 function variants(name: string): string[] {
