@@ -458,6 +458,22 @@ export default function ShoppingListPage() {
     await getSupabase().from("shopping_items").delete().in("id", ids);
   }
 
+  async function clearAll() {
+    if (
+      !items.length ||
+      !confirm(
+        `Tømme hele handlelisten? Alle ${items.length} varer fjernes for hele familien.`,
+      )
+    )
+      return;
+    setItems([]);
+    const { error } = await getSupabase()
+      .from("shopping_items")
+      .delete()
+      .eq("family_id", family.id);
+    if (error) load();
+  }
+
   // Middagen er handlet: varene fra den tas ut av listen og legges ikke inn igjen
   async function markMealShopped(mealId: string) {
     setItems((prev) => prev.filter((i) => i.meal_entry_id !== mealId));
@@ -766,6 +782,17 @@ export default function ShoppingListPage() {
               </div>
             )}
           </section>
+        )}
+
+        {items.length > 0 && (
+          <div className="pt-4 pb-2 text-center">
+            <button
+              className="btn-ghost min-h-11 px-4 text-red-600"
+              onClick={clearAll}
+            >
+              🗑 Tøm hele handlelisten
+            </button>
+          </div>
         )}
       </div>
     </>
