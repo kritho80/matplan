@@ -1017,11 +1017,10 @@ function ItemRow({
           }
         }}
       >
-        {product && (
-          <span className={`shrink-0 ${isDone ? "opacity-40" : ""}`}>
-            <ProductThumb product={product} size={36} />
-          </span>
-        )}
+        <span className={`shrink-0 ${isDone ? "opacity-40" : ""}`}>
+          {/* Varer uten kobling til registeret får ikon ut fra navnet («Potet» → 🥔) */}
+          <ProductThumb product={product ?? { name: item.name, category: item.category, image_url: null }} size={36} />
+        </span>
         <div className="min-w-0 flex-1">
           <div
             className={`break-words ${isDone ? "text-stone-400 line-through" : ""}`}
