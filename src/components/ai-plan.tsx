@@ -16,10 +16,11 @@ export function weekPrompt(monday: Date, planned: number) {
     : `Foreslå middager for ${week} med Matplan, og legg uken i handlelisten når vi er enige.`;
 }
 
-export function dayPrompt(date: string) {
+export function dayPrompt(date: string, note?: string | null) {
   const d = fromISO(date);
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
-  return `Foreslå 3 middager til ${day} ${shortDate(d)} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
+  const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
+  return `Foreslå 3 middager til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
 export function AiPlanPanel({ prompt }: { prompt: string }) {

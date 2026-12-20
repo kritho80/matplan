@@ -6,6 +6,7 @@ import { RememberButton, useDishFavorites } from "@/components/dish-favorites";
 import { isHttpUrl } from "@/lib/link-preview";
 import { AiPlanPanel, dayPrompt } from "@/components/ai-plan";
 import { planningNotes } from "@/lib/planning-notes";
+import { wantsQuick } from "@/lib/day-notes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase/client";
@@ -43,6 +44,8 @@ type Props = {
   onSaved: () => void;
   /** Start flytting av middagen til en annen dag */
   onMove?: () => void;
+  /** Dagens kommentar fra ukeplanen, f.eks. «Hockeytrening – rask rett» */
+  dayNote?: string;
 };
 
 export function MealSheet({
@@ -52,6 +55,7 @@ export function MealSheet({
   onClose,
   onSaved,
   onMove,
+  dayNote = "",
 }: Props) {
   const d = fromISO(date);
   const title = `${WEEKDAYS[(d.getDay() + 6) % 7]} ${shortDate(d)}`;
@@ -64,6 +68,7 @@ export function MealSheet({
           meal={meal}
           onSaved={onSaved}
           onMove={onMove}
+          dayNote={dayNote}
         />
       )}
     </Sheet>
@@ -75,9 +80,11 @@ function MealForm({
   meal,
   onSaved,
   onMove,
+  dayNote,
 }: {
   date: string;
   meal: MealEntry | null;
+  dayNote: string;
   onSaved: () => void;
   onMove?: () => void;
 }) {
@@ -204,6 +211,7 @@ function MealForm({
       ratings,
       notes: planningNotes(family),
       favorites: new Set(fav.favorites.map((f) => f.id)),
+      quick: wantsQuick(dayNote),
     });
     // Gått tom: begynn på nytt
     if (!list.length && exclude.size) {
@@ -217,6 +225,7 @@ function MealForm({
         ratings,
         notes: planningNotes(family),
       favorites: new Set(fav.favorites.map((f) => f.id)),
+        quick: wantsQuick(dayNote),
       });
     }
     setShownIdeas(exclude);
@@ -460,6 +469,9 @@ function MealForm({
 
   return (
     <form onSubmit={save} className="space-y-4">
+      {dayNote && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">📝 {dayNote}</p>
+      )}
       <div className="relative">
         <label className="label" htmlFor="title">
           Middag
@@ -554,7 +566,7 @@ function MealForm({
             >
               🤖 Spør AI-en din i stedet
             </button>
-            {askAi && <AiPlanPanel prompt={dayPrompt(date)} />}
+            {askAi && <AiPlanPanel prompt={dayPrompt(date, dayNote)} />}
           </div>
         )}
         {showSuggestions && suggestions.length > 0 && (
