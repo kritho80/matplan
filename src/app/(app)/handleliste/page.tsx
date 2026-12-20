@@ -36,7 +36,6 @@ import { ProductThumb } from "@/components/product-thumb";
 import { itemCategory, productLabel, productSubtitle } from "@/lib/products";
 import {
   CATEGORY_BY_ID,
-  STORE_CATEGORIES,
   categoryOrder,
   isCategoryId,
   type StoreCategoryId,
@@ -414,17 +413,6 @@ export default function ShoppingListPage() {
     [products],
   );
 
-  async function setCategory(item: ShoppingItem, category: StoreCategoryId) {
-    setItems((prev) =>
-      prev.map((i) => (i.id === item.id ? { ...i, category } : i)),
-    );
-    const { error } = await getSupabase()
-      .from("shopping_items")
-      .update({ category })
-      .eq("id", item.id);
-    if (error) load();
-  }
-
   /** Endrer antallet med + / − (bare for varer som telles, f.eks. «2» eller «3 stk»). */
   async function changeCount(item: ShoppingItem, delta: number) {
     const c = parseCount(item.quantity);
@@ -677,12 +665,6 @@ export default function ShoppingListPage() {
                       }
                       product={
                         item.product_id ? products[item.product_id] : undefined
-                      }
-                      category={
-                        grouping === "store" ? categoryOf(item) : undefined
-                      }
-                      onCategory={(c) =>
-                        members.forEach((m) => setCategory(m, c))
                       }
                       basis={isStaple(staples, item)}
                       {...brandProps(item, members)}
@@ -963,8 +945,6 @@ function ItemRow({
   item,
   meal,
   product,
-  category,
-  onCategory,
   basis,
   addedBy,
   checkedBy,
@@ -985,8 +965,6 @@ function ItemRow({
   item: ShoppingItem;
   meal?: MealInfo;
   product?: Product;
-  category?: StoreCategoryId;
-  onCategory?: (c: StoreCategoryId) => void;
   basis?: boolean;
   addedBy?: Member;
   checkedBy?: Member;
@@ -1149,28 +1127,6 @@ function ItemRow({
             +
           </button>
         </div>
-      )}
-      {category && onCategory && !isDone && (
-        <label className="relative shrink-0" title="Endre kategori">
-          <span
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-sm"
-            aria-hidden
-          >
-            {CATEGORY_BY_ID[category].emoji}
-          </span>
-          <select
-            className="absolute inset-0 opacity-0"
-            value={category}
-            onChange={(e) => onCategory(e.target.value as StoreCategoryId)}
-            aria-label={`Kategori for ${item.name}`}
-          >
-            {STORE_CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.emoji} {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
       )}
       {isDone && (
         <button
