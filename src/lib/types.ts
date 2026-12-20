@@ -207,3 +207,25 @@ export type DayNote = {
   updated_by: string | null;
   updated_at: string;
 };
+
+/** Familiens faste liste, f.eks. «Standardvarer». */
+export type FamilyList = {
+  id: string;
+  family_id: string;
+  name: string;
+  emoji: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type FamilyListItem = {
+  id: string;
+  list_id: string;
+  family_id: string;
+  product_id: string | null;
+  product?: Product | null;
+  name: string;
+  quantity: string | null;
+  position: number;
+  created_at: string;
+};
