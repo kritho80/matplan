@@ -804,6 +804,8 @@ type RowSummary = {
   /** Mengden menyen trenger, f.eks. «800 g» */
   amount: string | null;
   note: string | null;
+  /** Antall pakker, f.eks. «2 pk à 400 g» (vises i parentes bak mengden) */
+  packs?: string | null;
   /** Én linje per rett når varen brukes i flere retter */
   perMeal: { label: string; amount: string | null }[];
 };
@@ -869,6 +871,7 @@ function buildRows(
       count,
       amount: menu?.amount ?? null,
       note: parts.join(" · ") || null,
+      packs: extra ? null : (menu?.packs ?? null),
       perMeal: menu?.perMeal ?? [],
     };
     r.counter = { count, unit: null, canDecrease: extra > 0 && count > 1 };
@@ -937,10 +940,12 @@ function summarize(
           }))
       : [];
   const parts: string[] = [];
-  if (total && pack && count && total.base !== "stk")
-    parts.push(`${count} × ${formatAmount(pack)}`);
+  const packs =
+    total && pack && count && total.base !== "stk"
+      ? `${count} pk à ${formatAmount(pack)}`
+      : null;
   if (mealNames.length && !perMeal.length) parts.push(mealNames.join(", "));
-  return { count, amount, note: parts.join(" · ") || null, perMeal };
+  return { count, amount, note: parts.join(" · ") || null, packs, perMeal };
 }
 
 function shortMeal(m?: MealInfo) {
@@ -1026,9 +1031,10 @@ function ItemRow({
               <span className="text-stone-500">
                 {" "}
                 · {summary?.amount ?? item.quantity}
+                {summary?.packs && ` (${summary.packs})`}
               </span>
             )}
-            {packs !== null && packs > 1 && (
+            {!summary?.packs && packs !== null && packs > 1 && (
               <span className="font-semibold text-stone-700">
                 {" "}
                 · {packs} pk
