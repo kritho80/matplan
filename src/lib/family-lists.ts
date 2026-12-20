@@ -55,11 +55,6 @@ export async function addFamilyListItem(
   return error ? { error: error.message } : (data as FamilyListItem);
 }
 
-export async function updateFamilyListItem(id: string, patch: { quantity?: string | null }) {
-  const { error } = await getSupabase().from("family_list_items").update(patch).eq("id", id);
-  return error?.message ?? null;
-}
-
 export async function removeFamilyListItem(id: string) {
   const { error } = await getSupabase().from("family_list_items").delete().eq("id", id);
   return error?.message ?? null;
@@ -82,9 +77,24 @@ export function shoppingKeyOf(i: FamilyListItem, prefs: ProductPrefs = {}) {
   return listItemKey({ product_id: p?.id ?? null, name: p ? productLabel(p) : i.name });
 }
 
-/** Nøkler for varer som står i handlelisten og ikke er handlet. */
-export function neededKeys(items: Pick<ShoppingItem, "status" | "product_id" | "name">[]) {
-  return new Set(items.filter((i) => i.status === "needed").map(listItemKey));
+export type ShoppingRef = Pick<ShoppingItem, "id" | "status" | "product_id" | "name" | "meal_entry_id">;
+
+/** Varer i handlelisten (ikke handlet) per nøkkel. */
+export function neededByKey(items: ShoppingRef[]) {
+  const map = new Map<string, ShoppingRef[]>();
+  for (const i of items) {
+    if (i.status !== "needed") continue;
+    const k = listItemKey(i);
+    map.set(k, [...(map.get(k) ?? []), i]);
+  }
+  return map;
+}
+
+/** Fjerner varer fra handlelisten. */
+export async function removeShoppingItems(ids: string[]) {
+  if (!ids.length) return null;
+  const { error } = await getSupabase().from("shopping_items").delete().in("id", ids);
+  return error?.message ?? null;
 }
 
 /**
