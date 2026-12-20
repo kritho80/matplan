@@ -1,6 +1,7 @@
 import { addDays, fromISO, toISO } from "@/lib/dates";
 import { allergyHits, allergyTerms, type AllergyTerm } from "@/lib/allergens";
 import { fixedDays } from "@/lib/planning-notes";
+import { QUICK_MINUTES } from "@/lib/day-notes";
 import { formatAvg, summarize } from "@/lib/ratings";
 import type { DishRating } from "@/lib/types";
 import {
@@ -65,6 +66,7 @@ export function suggestDishes({
   count = 3,
   ratings = [],
   notes = "",
+  quick = false,
 }: {
   dishes: Dish[];
   date: string;
@@ -77,6 +79,8 @@ export function suggestDishes({
   ratings?: DishRating[];
   /** Familiens faste regler (fritekst), f.eks. «taco hver fredag» */
   notes?: string;
+  /** Dagskommentaren sier at middagen må gå fort (f.eks. «hockeytrening») */
+  quick?: boolean;
 }): Suggestion[] {
   const fixed = fixedDays(notes)[(fromISO(date).getDay() + 6) % 7] ?? [];
   const d0 = fromISO(date);
@@ -138,8 +142,12 @@ export function suggestDishes({
     if (rule) score += 6;
     if (d.family_id === familyId) score += 0.5;
     if (cat && neighbours.has(cat)) score -= 3;
+    const fast = d.kind === "ready_meal" || (d.minutes !== null && d.minutes <= QUICK_MINUTES);
+    if (quick) score += fast ? 4 : d.minutes !== null && d.minutes > 45 ? -4 : 0;
     const reason = rule
       ? `Fast: ${rule} denne dagen`
+      : quick && fast
+      ? d.minutes ? `Rask: ${d.minutes} min` : "Rask: ferdigrett"
       : stars !== null && stars >= 4
       ? `★ ${formatAvg(stars)} hos dere`
       : liked

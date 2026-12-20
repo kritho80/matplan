@@ -194,3 +194,13 @@ export type DishRating = {
   rating: number;
   updated_at: string;
 };
+
+/** Kommentar for en dag i ukeplanen (f.eks. «Hockeytrening – rask rett»). no_dinner = trenger ikke middag. */
+export type DayNote = {
+  family_id: string;
+  date: string;
+  note: string;
+  no_dinner: boolean;
+  updated_by: string | null;
+  updated_at: string;
+};

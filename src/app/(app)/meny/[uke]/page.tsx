@@ -22,7 +22,8 @@ import {
   weekRangeLabel,
   shortDate,
 } from "@/lib/dates";
-import type { MealEntry, MealSuggestion } from "@/lib/types";
+import type { DayNote, MealEntry, MealSuggestion } from "@/lib/types";
+import { DayNoteSheet } from "@/components/day-note-sheet";
 import { DaySuggestions } from "@/components/meal-suggestions";
 import { DishThumb } from "@/components/recipe-link-card";
 import { RatingBadge, useRatings } from "@/components/star-rating";
@@ -63,6 +64,8 @@ function WeekPageInner() {
   const [moveError, setMoveError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<MealSuggestion[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [dayNotes, setDayNotes] = useState<DayNote[]>([]);
+  const [noteDate, setNoteDate] = useState<string | null>(null);
 
   const from = toISO(monday);
   const to = toISO(addDays(monday, 6));
@@ -107,6 +110,13 @@ function WeekPageInner() {
       .lte("date", to)
       .order("position");
     setSuggestions((sug as MealSuggestion[]) ?? []);
+    const { data: notes } = await supabase
+      .from("day_notes")
+      .select("*")
+      .eq("family_id", family.id)
+      .gte("date", from)
+      .lte("date", to);
+    setDayNotes((notes as DayNote[]) ?? []);
     setLoading(false);
   }, [family.id, from, to]);
 
@@ -139,6 +149,16 @@ function WeekPageInner() {
         },
         () => load(),
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "day_notes",
+          filter: `family_id=eq.${family.id}`,
+        },
+        () => load(),
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
@@ -156,9 +176,10 @@ function WeekPageInner() {
           iso,
           meals: meals.filter((m) => m.date === iso),
           suggestions: suggestions.filter((s) => s.date === iso),
+          note: dayNotes.find((n) => n.date === iso),
         };
       }),
-    [monday, meals, suggestions],
+    [monday, meals, suggestions, dayNotes],
   );
 
   async function moveTo(iso: string, others: MealEntry[]) {
@@ -181,6 +202,8 @@ function WeekPageInner() {
   }
 
   const planned = days.filter((d) => d.meals.length > 0).length;
+  // Dager merket «trenger ikke middag» (uten middag) telles ikke som ledige
+  const needed = 7 - days.filter((d) => d.note?.no_dinner && !d.meals.length).length;
   const isThisWeek = toISO(startOfWeek(new Date())) === from;
 
   return (
@@ -213,7 +236,7 @@ function WeekPageInner() {
             )}
           </div>
           <div className="text-sm text-stone-500">
-            {weekRangeLabel(monday)} · {planned} av 7 middager
+            {weekRangeLabel(monday)} · {planned} av {needed} middager
           </div>
         </button>
         <button
@@ -243,7 +266,7 @@ function WeekPageInner() {
           <WeekSyncPanel weekStart={from} sync={sync} onDone={reloadWeek} />
         </div>
       )}
-      {planned < 7 && to >= today && (
+      {planned < needed && to >= today && (
         <div className="mx-4 mb-3">
           <AiPlanButton prompt={weekPrompt(monday, planned)} />
         </div>
@@ -296,10 +319,35 @@ function WeekPageInner() {
                     ))}
                   {isToday && <span className="text-brand-700">· i dag</span>}
                 </span>
-                <span className="text-xs text-stone-400">
+                <span className="flex items-center gap-1 text-xs text-stone-400">
+                  {!day.note && (
+                    <button
+                      className="-my-2 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-base active:bg-stone-100"
+                      onClick={() => setNoteDate(day.iso)}
+                      aria-label={`Legg til kommentar for ${day.name.toLowerCase()}`}
+                      title="Legg til kommentar"
+                    >
+                      📝
+                    </button>
+                  )}
                   {shortDate(day.date)}
                 </span>
               </div>
+              {day.note && (
+                <button
+                  className="mx-4 mt-2 flex w-[calc(100%-2rem)] items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 active:bg-amber-100"
+                  onClick={() => setNoteDate(day.iso)}
+                  aria-label="Endre kommentar"
+                >
+                  <span aria-hidden>📝</span>
+                  <span className="min-w-0 flex-1">
+                    {day.note.note || "Trenger ikke middag"}
+                    {day.note.no_dinner && day.note.note && (
+                      <span className="block text-xs text-amber-700">Trenger ikke middag</span>
+                    )}
+                  </span>
+                </button>
+              )}
               {day.meals.map((meal) => (
                 <button
                   key={meal.id}
@@ -347,14 +395,14 @@ function WeekPageInner() {
               {day.meals.length === 0 && day.suggestions.length === 0 && (
                 <div className="flex items-center">
                   <button
-                    className="min-h-11 flex-1 px-4 py-3 text-left text-stone-400 active:bg-stone-50"
+                    className={`min-h-11 flex-1 px-4 py-3 text-left text-stone-400 active:bg-stone-50 ${day.note?.no_dinner ? "text-sm" : ""}`}
                     onClick={() => setEditing({ date: day.iso, meal: null })}
                   >
-                    + Legg til middag
+                    {day.note?.no_dinner ? "+ Legg til middag likevel" : "+ Legg til middag"}
                   </button>
-                  {!past && (
+                  {!past && !day.note?.no_dinner && (
                     <AiPlanButton
-                      prompt={dayPrompt(day.iso)}
+                      prompt={dayPrompt(day.iso, day.note?.note)}
                       label="✨ Forslag fra AI"
                       className="mr-2 min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-brand-700 active:bg-brand-50"
                     />
@@ -370,6 +418,7 @@ function WeekPageInner() {
         open={!!editing}
         date={editing?.date ?? from}
         meal={editing?.meal ?? null}
+        dayNote={editing ? (dayNotes.find((n) => n.date === editing.date)?.note ?? "") : ""}
         onClose={() => setEditing(null)}
         onSaved={() => {
           setEditing(null);
@@ -379,6 +428,16 @@ function WeekPageInner() {
           setMoving(editing?.meal ?? null);
           setMoveError(null);
           setEditing(null);
+        }}
+      />
+
+      <DayNoteSheet
+        date={noteDate}
+        note={noteDate ? dayNotes.find((n) => n.date === noteDate) : undefined}
+        onClose={() => setNoteDate(null)}
+        onSaved={() => {
+          setNoteDate(null);
+          load();
         }}
       />
 

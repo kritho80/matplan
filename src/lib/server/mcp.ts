@@ -4,7 +4,8 @@ import { planningNotes } from "@/lib/planning-notes";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { addDays, fromISO, isoWeek, startOfWeek, toISO } from "@/lib/dates";
+import { WEEKDAYS, addDays, fromISO, isoWeek, startOfWeek, toISO } from "@/lib/dates";
+import { wantsQuick } from "@/lib/day-notes";
 import { DISH_CATEGORIES } from "@/lib/dish-categories";
 import { parseRecipeLine } from "@/lib/items";
 import { matchGenericProducts } from "@/lib/match-products";
@@ -54,12 +55,15 @@ Planlegge middager:
 1. Kall get_planning_context først. Den har familiens faste regler (family.planning_notes), medlemmenes allergier, diett, liker og liker ikke, middager som er planlagt og spist nylig, familiens rettebank og basisvarer.
 2. Harde regler: aldri noe som strider mot en allergi eller diett. Allergiene kan være de 14 merkepliktige allergenene (gluten, skalldyr, egg, fisk, peanøtter, soya, melk, nøtter, selleri, sennep, sesam, sulfitt, lupin, bløtdyr) – tenk også på ingredienser som inneholder dem (melk → fløte, ost, smør; gluten → hvete, pasta, brød) og på kryssallergier som står i fritekst. Når noen i familien har allergier: minn brukeren kort på å sjekke ingrediensene og varedeklarasjonen selv. Unngå det noen ikke liker. Ikke gjenta middager fra de siste to ukene.
    Følg familiens faste regler i family.planning_notes (f.eks. «taco hver fredag», «fisk 2 ganger i uken») – de gjelder alle planer og forslag.
+   Les dagskommentarene i day_notes: dager med no_dinner = true (f.eks. «Borte») skal ikke ha middag. Står det trening, lite tid e.l., foreslå noe raskt (ferdigrett eller maks 30 min). Gjester → litt større porsjoner. Nevn kommentaren i begrunnelsen.
    Familien gir retter 1–5 stjerner (stars i konteksten). Ikke foreslå retter med snitt under 2,5. Ta gjerne med en eller to favoritter (4 eller mer) i uka når de ikke er servert de siste to ukene.
 3. Varier hovedingrediens (kjøtt, kylling, fisk, vegetar, pasta …) og ikke samme kategori to dager på rad. Bruk gjerne retter fra rettebanken (dish_id) som familien har laget før, og finn nye oppskrifter på norske oppskriftssider (matprat.no, godt.no, tine.no, meny.no). Les en oppskrift med get_web_recipe før du legger den inn.
 4. Vis forslaget som en kort liste (ukedag og dato – middag – kilde – hvorfor) og spør om endringer før du lagrer.
 5. Lagre med save_week_plan (eller add_dinner for én middag). Ingrediensene skrives som «navn» + «mengde», f.eks. name «Kjøttdeig», quantity «400 g».
    For en oppskrift fra nettet holder det å sende recipe_url uten ingredients – da hentes ingrediensene fra siden. Retter i rettebanken merket favorite_link_only har ingen lagrede ingredienser; de hentes også fra lenken.
 6. Spør om uken skal legges i handlelisten, og bruk add_week_to_shopping_list.
+
+Kommentar per dag: sier brukeren at de skal bort, har trening e.l. en dag, lagre det med set_day_note så det vises i appen.
 
 Forslag til én dag («foreslå middag til tirsdag»):
 - Finn 3 varierte forslag (helst minst ett fra rettebanken og ett fra en oppskriftsside) og lagre dem med suggest_dinners. Da vises de som kort på dagen i appen, med bilde, kilde og tid, og familien velger der. Ikke legg inn middagen selv med add_dinner når brukeren ber om forslag.
@@ -314,7 +318,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Hent planleggingsgrunnlag",
       description:
-        "Familien, medlemmenes allergier/diett/liker/liker ikke, middager i perioden (standard: 14 dager bakover til 21 dager frem), rettebanken, basisvarer og ukestatus for handlelisten. Kall denne før du foreslår middager.",
+        "Familien, medlemmenes allergier/diett/liker/liker ikke, dagskommentarer (day_notes, f.eks. «borte» eller «hockeytrening – rask middag»), middager i perioden (standard: 14 dager bakover til 21 dager frem), rettebanken, basisvarer og ukestatus for handlelisten. Kall denne før du foreslår middager.",
       inputSchema: {
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Fra dato, YYYY-MM-DD"),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Til dato, YYYY-MM-DD"),
@@ -327,7 +331,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const t = today();
       const start = from ?? toISO(addDays(fromISO(t), -14));
       const end = to ?? toISO(addDays(fromISO(t), 21));
-      const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week, ratings] =
+      const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week, ratings, { data: notes }] =
         await Promise.all([
           c.db.from("families").select("id,name,default_servings,settings").eq("id", c.familyId).single(),
           c.db.from("family_members").select("*").eq("family_id", c.familyId).order("created_at"),
@@ -348,6 +352,13 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           loadStaples(c),
           loadWeekData(c.familyId, toISO(startOfWeek(fromISO(start))), end, c.db),
           loadRatings(c.familyId, c.db),
+          c.db
+            .from("day_notes")
+            .select("date,note,no_dinner")
+            .eq("family_id", c.familyId)
+            .gte("date", t)
+            .lte("date", end)
+            .order("date"),
         ]);
 
       const weeks: Record<string, unknown>[] = [];
@@ -391,6 +402,13 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           const r = summarize(ratings, { dishId: m.dish?.id, url: m.recipe_url });
           return { ...m, stars: r.avg !== null ? Math.round(r.avg * 10) / 10 : null };
         }),
+        day_notes: ((notes as { date: string; note: string; no_dinner: boolean }[]) ?? []).map((n) => ({
+          date: n.date,
+          weekday: WEEKDAYS[(fromISO(n.date).getDay() + 6) % 7].toLowerCase(),
+          note: n.note || null,
+          no_dinner: n.no_dinner,
+          quick: wantsQuick(n.note),
+        })),
         weeks,
         dish_categories: DISH_CATEGORIES.map((d) => d.id),
         dish_bank: ((dishes as Dish[]) ?? []).map((d) => summarizeDish(d, ratings)),
@@ -737,6 +755,39 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
         saved: rows.map((r) => ({ title: r.title, source: r.source })),
         note: "Forslagene vises nå på dagen i Matplan (Meny). Brukeren velger der.",
       });
+    },
+  );
+
+  server.registerTool(
+    "set_day_note",
+    {
+      title: "Kommentar for en dag",
+      description:
+        "Setter en kommentar på en dag i ukeplanen, f.eks. «Borte – trenger ikke middag» eller «Hockeytrening – rask middag». Vises på dagen i Matplan. Tom note og no_dinner false fjerner kommentaren.",
+      inputSchema: {
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato, YYYY-MM-DD"),
+        note: z.string().max(300).optional().describe("Kort kommentar"),
+        no_dinner: z.boolean().optional().describe("true = dagen trenger ikke middag (f.eks. borte)"),
+      },
+    },
+    async ({ date, note, no_dinner }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const value = note?.trim() ?? "";
+      const skip = no_dinner ?? false;
+      const { error } =
+        !value && !skip
+          ? await c.db.from("day_notes").delete().eq("family_id", c.familyId).eq("date", date)
+          : await c.db.from("day_notes").upsert({
+              family_id: c.familyId,
+              date,
+              note: value,
+              no_dinner: skip,
+              updated_by: c.member.id,
+              updated_at: new Date().toISOString(),
+            });
+      if (error) return fail(error.message);
+      return text(value || skip ? { date, note: value || null, no_dinner: skip } : { date, removed: true });
     },
   );
 

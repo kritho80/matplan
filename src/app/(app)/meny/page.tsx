@@ -8,6 +8,8 @@ import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
 import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
 import { computeWeek, type WeekMeal } from "@/lib/week-sync";
 import { dishEmoji } from "@/lib/dish-categories";
+import { getSupabase } from "@/lib/supabase/client";
+import type { DayNote } from "@/lib/types";
 import {
   WEEKDAYS,
   addDays,
@@ -40,6 +42,18 @@ export default function WeeksPage() {
   const { data, reload } = useWeekData(from, to);
   const meals = useMemo(() => data?.meals ?? [], [data]);
   const loading = !data;
+  const [notes, setNotes] = useState<DayNote[]>([]);
+  useEffect(() => {
+    (async () => {
+      const { data } = await getSupabase()
+        .from("day_notes")
+        .select("*")
+        .eq("family_id", family.id)
+        .gte("date", from)
+        .lte("date", to);
+      setNotes((data as DayNote[]) ?? []);
+    })();
+  }, [family.id, from, to]);
 
   // Start på denne uken
   useEffect(() => {
@@ -114,9 +128,10 @@ export default function WeeksPage() {
           const iso = toISO(monday);
           const days = WEEKDAYS.map((name, i) => {
             const d = toISO(addDays(monday, i));
-            return { name, iso: d, meals: byDate.get(d) ?? [] };
+            return { name, iso: d, meals: byDate.get(d) ?? [], note: notes.find((n) => n.date === d) };
           });
           const planned = days.filter((d) => d.meals.length).length;
+          const needed = 7 - days.filter((d) => d.note?.no_dinner && !d.meals.length).length;
           const offset = wi - WEEKS_BACK;
           const badge =
             offset === 0
@@ -157,14 +172,14 @@ export default function WeeksPage() {
                 <div className="mt-5">
                   <div className="mb-1.5 flex items-baseline justify-between text-sm">
                     <span className="font-semibold">
-                      {planned} av 7 middager planlagt
+                      {planned} av {needed} middager planlagt
                     </span>
                   </div>
                   <div className="grid grid-cols-7 gap-1">
                     {days.map((d) => (
                       <div key={d.iso} className="text-center">
                         <div
-                          className={`h-2 rounded-full ${d.meals.length ? "bg-brand-600" : "bg-stone-200"}`}
+                          className={`h-2 rounded-full ${d.meals.length ? "bg-brand-600" : d.note?.no_dinner ? "bg-amber-300" : "bg-stone-200"}`}
                         />
                         <div
                           className={`mt-1 text-[11px] ${d.iso === today ? "font-bold text-brand-700" : "text-stone-400"}`}
@@ -183,7 +198,7 @@ export default function WeeksPage() {
                         {d.name.slice(0, 3)}
                       </span>
                       <span
-                        className={`min-w-0 truncate ${d.meals.length ? "text-stone-800" : "text-stone-300"}`}
+                        className={`min-w-0 truncate ${d.meals.length ? "text-stone-800" : d.note?.no_dinner ? "text-amber-700" : "text-stone-300"}`}
                       >
                         {d.meals.length
                           ? d.meals
@@ -191,8 +206,13 @@ export default function WeeksPage() {
                                 `${dishEmoji(m.dish?.category, m.title) ?? ""} ${m.title}`.trim(),
                               )
                               .join(", ")
-                          : "–"}
+                          : d.note?.no_dinner
+                            ? (d.note.note || "Ingen middag")
+                            : "–"}
                       </span>
+                      {d.note?.note && (d.meals.length > 0 || !d.note.no_dinner) && (
+                        <span className="min-w-0 shrink truncate text-amber-700">📝 {d.note.note}</span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -212,7 +232,7 @@ export default function WeeksPage() {
                   />
                 </div>
               )}
-              {!past && planned < 7 && (
+              {!past && planned < needed && (
                 <div className="mt-3">
                   <AiPlanButton prompt={weekPrompt(monday, planned)} />
                 </div>
