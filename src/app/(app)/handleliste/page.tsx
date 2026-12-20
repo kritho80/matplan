@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { useAllergyCheck } from "@/components/allergy-name";
@@ -40,6 +40,8 @@ import {
 } from "@/lib/categories";
 
 import { setMealsShopped } from "@/lib/week-sync";
+import { OdaSend } from "@/components/oda-send";
+import type { OdaSendLine } from "@/lib/oda";
 
 const ITEM_SELECT = "*, product:products(*)";
 
@@ -507,6 +509,21 @@ export default function ShoppingListPage() {
   // «Har / handlet» grupperes på samme måte som listen over
   const doneGroups = useMemo(() => groupItems(done), [groupItems, done]);
 
+  // Varene som mangler, slått sammen per vare, til «Send til Oda»
+  const odaLines = useMemo<OdaSendLine[]>(
+    () =>
+      buildRows(needed, products, meals).map((row) => {
+        const p = row.item.product_id ? products[row.item.product_id] : undefined;
+        return {
+          id: row.item.id,
+          name: row.item.name,
+          query: p?.name || row.item.name,
+          quantity: row.summary?.count ?? row.counter?.count ?? 1,
+        };
+      }),
+    [needed, products, meals],
+  );
+
   const brandGeneric = brandItem ? genericOf(brandItem) : null;
   return (
     <>
@@ -575,6 +592,11 @@ export default function ShoppingListPage() {
         <button type="button" className="btn-secondary w-full" onClick={() => setFavoritesOpen(true)}>
           ⭐ Favoritter
         </button>
+        <div className="mt-2">
+          <Suspense>
+            <OdaSend lines={odaLines} ready={!loading} />
+          </Suspense>
+        </div>
       </div>
       <FavoritesSheet
         open={favoritesOpen}

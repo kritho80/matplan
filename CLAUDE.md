@@ -48,6 +48,7 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Prinsipp (Thomas): lagre minst mulig fra oppskriftssider. Aldri fremgangsmåte/tekst, og bilder fra lenker kopieres ikke til Storage – de vises fra kildesiden. Ingredienslinjer som varer er greit.
 - Dagskommentar: `day_notes` (family_id, date → note, `no_dinner`). 📝 på dagen i `/meny/[uke]` (`DayNoteSheet`), hurtigvalg og `wantsQuick()` i `src/lib/day-notes.ts`. `no_dinner`-dager telles ikke som ledige; «trening/rask/lite tid» løfter raske retter i ✨-forslagene. MCP: `day_notes` i konteksten og verktøyet `set_day_note`.
 - Familiens faste regler for planlegging: fritekst i `families.settings.planning_notes` (Familie → Planlegging, admin endrer). `planningNotes()`/`fixedDays()` i `src/lib/planning-notes.ts`. Brukes i MCP-konteksten, i promptteksten («Planlegg med AI») og i ✨-forslagene («taco hver fredag»).
+- Send til Oda (Thomas 2026-12-20): Matplan er MCP-*klient* mot Odas offisielle MCP (`https://oda.com/mcp`, `src/lib/server/oda.ts`). Hver bruker kobler egen Oda-konto med OAuth (`/api/oda/connect` → `/api/oda/callback`, PKCE i kapsler), tokenene lagres AES-GCM-kryptert med `ODA_TOKEN_KEY` i `oda_connections`. Appens OAuth-klient registreres dynamisk første gang (`oda_oauth_client`) eller settes med `ODA_CLIENT_ID`. `/api/oda/send` søker hver linje med `product_search` og legger beste treff i handlekurven med `manipulate_cart` (antall er et tillegg, ikke et mål). Oda-vilkårene for MCP-utviklere: ikke lagre katalog/priser, tokens bare på serveren, slett ved frakobling, «fungerer med Oda» i ren tekst, ikke «Oda» i appnavnet, personvernerklæring kreves. Knappen «🛒 Send til Oda» (`OdaSend`) vises bare når `ODA_TOKEN_KEY` er satt.
 - Nye verktøy legges i `createMatplanServer()`. Handlelisten fylles ikke av seg selv: `add_week_to_shopping_list` bruker `syncWeek()`.
 
 ## Mobil først
@@ -58,7 +59,7 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 1. v1 (nå): familie, invitasjon, meny med manuell middag, felles handleliste.
 2. AI-agent som foreslår ukesplan ut fra allergier/preferanser og antall dager.
 3. Frokost/lunsj (`meal_type`), handlekurv per uke.
-4. Oda-integrasjon (`oda_product_id`, send liste til handlekurv).
+4. Oda-integrasjon: «Send til Oda» er bygget (handlekurv per bruker via Oda MCP).
 
 ## Før du er ferdig
 `npm run lint && npm run build` skal gå uten feil.
