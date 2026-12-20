@@ -106,7 +106,7 @@ export function ListToShop({
         {busy === "all"
           ? "Legger til …"
           : missing.length
-            ? `🛒 Legg ${missing.length === list.items.length ? "alle" : `de ${missing.length} som mangler`} i handlelisten`
+            ? `🛒 Legg ${missing.length === list.items.length ? "alle" : missing.length === 1 ? "den som mangler" : `de ${missing.length} som mangler`} i handlelisten`
             : "✓ Alt ligger i handlelisten"}
       </button>
       <ul className="card divide-y divide-stone-100">
@@ -118,7 +118,7 @@ export function ListToShop({
             <li key={i.id} className="flex items-center gap-2 pl-3">
               {i.product ? <ProductThumb product={i.product} size={36} /> : <span className="w-9 shrink-0 text-center text-stone-400">•</span>}
               <span className="min-w-0 flex-1 py-3">
-                <span className="block truncate">{i.name}</span>
+                <span className="line-clamp-2 break-words leading-snug">{i.name}</span>
                 {fromMeal && <span className="block truncate text-xs text-stone-500">Ligger der fra en middag</span>}
               </span>
               <button
