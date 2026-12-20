@@ -52,6 +52,8 @@ type Props = {
   onMove?: () => void;
   /** Dagens kommentar fra ukeplanen, f.eks. «Hockeytrening – rask rett» */
   dayNote?: string;
+  /** Dagen har en middag fra før: dette er en rett til (tilbehør, f.eks. kålrotstappe til pinnekjøtt) */
+  extra?: boolean;
 };
 
 export function MealSheet({
@@ -62,6 +64,7 @@ export function MealSheet({
   onSaved,
   onMove,
   dayNote = "",
+  extra = false,
 }: Props) {
   const d = fromISO(date);
   const title = `${WEEKDAYS[(d.getDay() + 6) % 7]} ${shortDate(d)}`;
@@ -75,6 +78,7 @@ export function MealSheet({
           onSaved={onSaved}
           onMove={onMove}
           dayNote={dayNote}
+          extra={extra}
         />
       )}
     </Sheet>
@@ -87,10 +91,12 @@ function MealForm({
   onSaved,
   onMove,
   dayNote,
+  extra,
 }: {
   date: string;
   meal: MealEntry | null;
   dayNote: string;
+  extra: boolean;
   onSaved: () => void;
   onMove?: () => void;
 }) {
@@ -213,8 +219,11 @@ function MealForm({
     }
   }
 
-  /** Lenke valgt fra «🔎 Finn oppskrift»: hent oppskriften og legg varene i handlelisten ved lagring. */
-  async function importFromSearch(url: string) {
+  /**
+   * Lenke limt inn (eller valgt fra «🔎 Finn oppskrift»): hent oppskriften og legg varene i handlelisten ved
+   * lagring.
+   */
+  async function importLink(url: string) {
     setRecipeUrl(url);
     setSearchImport({ busy: true, text: null, ok: true });
     const r = await importRecipe(url);
@@ -536,7 +545,7 @@ function MealForm({
       )}
       <div className="relative">
         <label className="label" htmlFor="title">
-          Middag
+          {extra ? "Rett til middagen (f.eks. tilbehør)" : "Middag"}
         </label>
         <div className="flex gap-2">
           <input
@@ -546,9 +555,22 @@ function MealForm({
             autoFocus={!meal}
             autoComplete="off"
             placeholder={
-              dishes.length ? "Søk i rettene eller skriv en ny" : "F.eks. Taco"
+              extra
+                ? "F.eks. Kålrotstappe, eller lim inn en lenke"
+                : dishes.length
+                  ? "Søk i rettene, skriv en ny eller lim inn en lenke"
+                  : "F.eks. Taco, eller lim inn en lenke"
             }
             value={title}
+            onPaste={(e) => {
+              // Lenke limt inn som navn: hent oppskriften fra siden
+              const text = e.clipboardData.getData("text").trim();
+              if (!selected && isHttpUrl(text)) {
+                e.preventDefault();
+                setShowSuggestions(false);
+                importLink(text);
+              }
+            }}
             onFocus={() => !meal && setShowSuggestions(true)}
             onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
             onChange={(e) => {
@@ -755,7 +777,7 @@ function MealForm({
           query={title}
           date={date}
           dayNote={dayNote}
-          onLink={importFromSearch}
+          onLink={importLink}
         />
       )}
       {(searchImport.busy || searchImport.text) && (
@@ -785,6 +807,13 @@ function MealForm({
             placeholder="https://"
             value={recipeUrl}
             onChange={(e) => setRecipeUrl(e.target.value)}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData("text").trim();
+              if (!selected && isHttpUrl(text)) {
+                e.preventDefault();
+                importLink(text);
+              }
+            }}
           />
           {!selected && (
             <RecipeImportButton
