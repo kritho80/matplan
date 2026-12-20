@@ -6,7 +6,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { Sheet } from "@/components/sheet";
 import { ProductThumb } from "@/components/product-thumb";
-import { loadFamilyLists, shoppingKeyOf, type FamilyListWithItems } from "@/lib/family-lists";
+import { loadFamilyLists, neededByKey, shoppingKeyOf, type FamilyListWithItems, type ShoppingRef } from "@/lib/family-lists";
 import type { ProductPrefs } from "@/lib/week-sync";
 import type { FamilyListItem } from "@/lib/types";
 
@@ -45,34 +45,53 @@ export function listTitle(l: { name: string; emoji: string | null }) {
   return `${l.emoji ?? "📋"} ${l.name}`;
 }
 
-/** Varene på en liste med «+ Legg til» per vare og «Legg alle» øverst. */
+/**
+ * Varene på en liste, hver med en bryter: «+ Legg til» legger varen i handlelisten,
+ * «✓ I handlelisten» tar den ut igjen. «Legg alle» øverst.
+ */
 export function ListToShop({
   list,
-  inList,
+  shopping,
   prefs,
   onAdd,
+  onRemove,
+  onDelete,
 }: {
   list: FamilyListWithItems;
-  /** Nøkler (shoppingKeyOf) for varer som allerede står i handlelisten */
-  inList: Set<string>;
+  /** Varene i handlelisten */
+  shopping: ShoppingRef[];
   prefs?: ProductPrefs;
   onAdd: (items: FamilyListItem[]) => Promise<void> | void;
+  /** Fjern disse radene fra handlelisten */
+  onRemove: (ids: string[]) => Promise<void> | void;
+  /** ✕ fjerner varen fra den faste listen (bare på listesiden) */
+  onDelete?: (item: FamilyListItem) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const missing = list.items.filter((i) => !inList.has(shoppingKeyOf(i, prefs)));
+  const [busy, setBusy] = useState<string | null>(null);
+  const byKey = neededByKey(shopping);
+  const rowsFor = (i: FamilyListItem) => byKey.get(shoppingKeyOf(i, prefs)) ?? [];
+  const missing = list.items.filter((i) => !rowsFor(i).length);
 
-  async function add(items: FamilyListItem[]) {
-    if (!items.length || busy) return;
-    setBusy(true);
+  async function run(key: string, fn: () => Promise<void> | void) {
+    if (busy) return;
+    setBusy(key);
     try {
-      await onAdd(items);
+      await fn();
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
+  function toggle(i: FamilyListItem) {
+    const rows = rowsFor(i);
+    // Bare varer lagt inn for hånd tas ut; varer fra en middag får stå
+    const manual = rows.filter((r) => !r.meal_entry_id);
+    if (!rows.length) return run(i.id, () => onAdd([i]));
+    if (manual.length) return run(i.id, () => onRemove(manual.map((r) => r.id)));
+  }
+
   if (!list.items.length)
-    return (
+    return onDelete ? null : (
       <p className="text-sm text-stone-500">
         Listen er tom.{" "}
         <Link href={`/handleliste/lister/${list.id}`} className="font-medium text-brand-700">
@@ -83,35 +102,46 @@ export function ListToShop({
 
   return (
     <div className="space-y-3">
-      <button type="button" className="btn-primary w-full" disabled={!missing.length || busy} onClick={() => add(missing)}>
-        {busy
+      <button type="button" className="btn-primary w-full" disabled={!missing.length || !!busy} onClick={() => run("all", () => onAdd(missing))}>
+        {busy === "all"
           ? "Legger til …"
           : missing.length
-            ? `🛒 Legg ${missing.length === list.items.length ? "alle" : `de ${missing.length} som mangler`} i handlelisten`
-            : "✓ Alt står i handlelisten"}
+            ? `🛒 Legg ${missing.length === list.items.length ? "alle" : missing.length === 1 ? "den som mangler" : `de ${missing.length} som mangler`} i handlelisten`
+            : "✓ Alt ligger i handlelisten"}
       </button>
       <ul className="card divide-y divide-stone-100">
         {list.items.map((i) => {
-          const there = inList.has(shoppingKeyOf(i, prefs));
+          const rows = rowsFor(i);
+          const there = rows.length > 0;
+          const fromMeal = there && rows.every((r) => r.meal_entry_id);
           return (
-            <li key={i.id}>
+            <li key={i.id} className="flex items-center gap-2 pl-3">
+              {i.product ? <ProductThumb product={i.product} size={36} /> : <span className="w-9 shrink-0 text-center text-stone-400">•</span>}
+              <span className="min-w-0 flex-1 py-3">
+                <span className="line-clamp-2 break-words leading-snug">{i.name}</span>
+                {fromMeal && <span className="block truncate text-xs text-stone-500">Ligger der fra en middag</span>}
+              </span>
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left disabled:opacity-60"
-                disabled={there || busy}
-                onClick={() => add([i])}
+                className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-medium disabled:opacity-60 ${
+                  there ? "bg-brand-50 text-brand-700" : "bg-brand-600 text-white"
+                } ${onDelete ? "" : "mr-3"}`}
+                disabled={!!busy || fromMeal}
+                aria-pressed={there}
+                onClick={() => toggle(i)}
               >
-                {i.product ? <ProductThumb product={i.product} size={36} /> : <span className="w-9 text-center text-stone-400">•</span>}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{i.name}</span>
-                  {i.quantity && <span className="block truncate text-xs text-stone-500">{i.quantity}</span>}
-                </span>
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-medium ${there ? "bg-brand-50 text-brand-700" : "bg-brand-600 text-white"}`}
-                >
-                  {there ? "✓ I listen" : "+ Legg til"}
-                </span>
+                {busy === i.id ? "…" : there ? "✓ I handlelisten" : "+ Legg til"}
               </button>
+              {onDelete && (
+                <button
+                  type="button"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center text-stone-400"
+                  onClick={() => onDelete(i)}
+                  aria-label={`Fjern ${i.name} fra listen`}
+                >
+                  ✕
+                </button>
+              )}
             </li>
           );
         })}
@@ -124,15 +154,17 @@ export function ListToShop({
 export function FamilyListsSheet({
   open,
   onClose,
-  inList,
+  shopping,
   prefs,
   onAdd,
+  onRemove,
 }: {
   open: boolean;
   onClose: () => void;
-  inList: Set<string>;
+  shopping: ShoppingRef[];
   prefs?: ProductPrefs;
   onAdd: (items: FamilyListItem[]) => Promise<void> | void;
+  onRemove: (ids: string[]) => Promise<void> | void;
 }) {
   const { lists, loading } = useFamilyLists();
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -164,7 +196,7 @@ export function FamilyListsSheet({
               </div>
             )}
             {chosen ? (
-              <ListToShop list={chosen} inList={inList} prefs={prefs} onAdd={onAdd} />
+              <ListToShop list={chosen} shopping={shopping} prefs={prefs} onAdd={onAdd} onRemove={onRemove} />
             ) : (
               <p className="text-sm text-stone-500">Velg en liste.</p>
             )}

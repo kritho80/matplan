@@ -6,8 +6,6 @@ import { useParams, useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
-import { Sheet } from "@/components/sheet";
-import { ProductThumb } from "@/components/product-thumb";
 import { ProductSuggestions } from "@/components/product-picker";
 import { ProductForm } from "@/components/product-form";
 import { ListToShop, LIST_EMOJIS, listTitle, useFamilyLists } from "@/components/family-lists";
@@ -15,14 +13,14 @@ import {
   addFamilyListItem,
   addListItemsToShopping,
   deleteFamilyList,
-  neededKeys,
   removeFamilyListItem,
+  removeShoppingItems,
   updateFamilyList,
-  updateFamilyListItem,
+  type ShoppingRef,
 } from "@/lib/family-lists";
 import { parseItemLine } from "@/lib/items";
 import { loadProductPrefs, type ProductPrefs } from "@/lib/week-sync";
-import type { FamilyListItem, Product, ShoppingItem } from "@/lib/types";
+import type { FamilyListItem, Product } from "@/lib/types";
 
 export default function FamilyListPage() {
   return (
@@ -44,18 +42,17 @@ function FamilyListPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [shopOpen, setShopOpen] = useState(false);
-  const [shopping, setShopping] = useState<Pick<ShoppingItem, "status" | "product_id" | "name">[]>([]);
+  const [shopping, setShopping] = useState<ShoppingRef[]>([]);
   const [prefs, setPrefs] = useState<ProductPrefs>({});
   const [toast, setToast] = useState<string | null>(null);
 
   const loadShopping = useCallback(async () => {
     const { data } = await getSupabase()
       .from("shopping_items")
-      .select("status, product_id, name")
+      .select("id, status, product_id, name, meal_entry_id")
       .eq("family_id", family.id)
       .eq("status", "needed");
-    setShopping((data as Pick<ShoppingItem, "status" | "product_id" | "name">[]) ?? []);
+    setShopping((data as ShoppingRef[]) ?? []);
   }, [family.id]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -84,20 +81,20 @@ function FamilyListPageInner() {
     }
   }
 
-  async function saveQuantity(i: FamilyListItem, quantity: string) {
-    const q = quantity.trim() || null;
-    if (q === (i.quantity ?? null)) return;
-    setLists((prev) =>
-      prev.map((l) => (l.id === i.list_id ? { ...l, items: l.items.map((x) => (x.id === i.id ? { ...x, quantity: q } : x)) } : l)),
-    );
-    const err = await updateFamilyListItem(i.id, { quantity: q });
-    if (err) setError(err);
-  }
-
   async function addToShopping(items: FamilyListItem[]) {
     const rows = await addListItemsToShopping(family.id, me.id, items, prefs);
     setShopping((prev) => [...prev, ...rows]);
     setToast(rows.length === 1 ? `${rows[0].name} er lagt i handlelisten` : `${rows.length} varer er lagt i handlelisten`);
+  }
+
+  async function removeFromShopping(ids: string[]) {
+    setShopping((prev) => prev.filter((r) => !ids.includes(r.id)));
+    setToast(null);
+    const err = await removeShoppingItems(ids);
+    if (err) {
+      setError(err);
+      loadShopping();
+    }
   }
 
   async function remove() {
@@ -125,8 +122,6 @@ function FamilyListPageInner() {
       </>
     );
 
-  const inList = neededKeys(shopping);
-
   return (
     <>
       <PageHeader
@@ -152,14 +147,9 @@ function FamilyListPageInner() {
             }}
           />
         ) : (
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <button type="button" className="btn-primary" disabled={!list.items.length} onClick={() => setShopOpen(true)}>
-              🛒 Legg i handlelisten
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => setEditing(true)}>
-              ✏️ Navn
-            </button>
-          </div>
+          <button type="button" className="btn-secondary w-full" onClick={() => setEditing(true)}>
+            ✏️ Endre navn
+          </button>
         )}
         {toast && (
           <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-700" role="status">
@@ -171,31 +161,14 @@ function FamilyListPageInner() {
         )}
 
         {list.items.length ? (
-          <ul className="card divide-y divide-stone-100">
-            {list.items.map((i) => (
-              <li key={i.id} className="flex items-center gap-2 pl-3">
-                {i.product ? <ProductThumb product={i.product} size={36} /> : <span className="w-9 text-center text-stone-400">•</span>}
-                <span className="min-w-0 flex-1 truncate py-3">{i.name}</span>
-                <input
-                  key={i.quantity ?? ""}
-                  className="w-20 rounded-lg border border-stone-200 px-2 py-2 text-right text-sm"
-                  defaultValue={i.quantity ?? ""}
-                  placeholder="Antall"
-                  aria-label={`Mengde for ${i.name}`}
-                  onBlur={(e) => saveQuantity(i, e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                />
-                <button
-                  type="button"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center text-stone-400"
-                  onClick={() => removeItem(i)}
-                  aria-label={`Fjern ${i.name} fra listen`}
-                >
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ListToShop
+            list={list}
+            shopping={shopping}
+            prefs={prefs}
+            onAdd={addToShopping}
+            onRemove={removeFromShopping}
+            onDelete={removeItem}
+          />
         ) : (
           <p className="text-sm text-stone-500">Listen er tom. Søk etter varer under for å fylle den.</p>
         )}
@@ -212,7 +185,7 @@ function FamilyListPageInner() {
           >
             <input
               className="w-full rounded-xl px-3 py-3 outline-none"
-              placeholder="Legg til vare, f.eks. 2 l melk"
+              placeholder="Legg til vare, f.eks. melk"
               value={text}
               onChange={(e) => setText(e.target.value)}
               enterKeyHint="done"
@@ -254,9 +227,6 @@ function FamilyListPageInner() {
         </div>
       </div>
 
-      <Sheet open={shopOpen} onClose={() => setShopOpen(false)} title={`🛒 ${listTitle(list)}`}>
-        <ListToShop list={list} inList={inList} prefs={prefs} onAdd={addToShopping} />
-      </Sheet>
     </>
   );
 }

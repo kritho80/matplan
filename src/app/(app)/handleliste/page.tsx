@@ -7,7 +7,7 @@ import { useAllergyCheck } from "@/components/allergy-name";
 import { BrandSheet } from "@/components/brand-sheet";
 import { FavoritesSheet, useFavorites } from "@/components/favorites-sheet";
 import { FamilyListsSheet } from "@/components/family-lists";
-import { addListItemsToShopping, neededKeys } from "@/lib/family-lists";
+import { addListItemsToShopping, removeShoppingItems } from "@/lib/family-lists";
 import { genericIdOf, setProductPref, switchItems } from "@/lib/product-prefs";
 import { loadProductPrefs, type ProductPrefs } from "@/lib/week-sync";
 import { PageHeader } from "@/components/page-header";
@@ -585,13 +585,17 @@ export default function ShoppingListPage() {
       <FamilyListsSheet
         open={listsOpen}
         onClose={() => setListsOpen(false)}
-        inList={neededKeys(items)}
+        shopping={items}
         prefs={prefs}
         onAdd={async (list) => {
           const rows = await addListItemsToShopping(family.id, me.id, list, prefs);
           const ps = list.flatMap((i) => (i.product ? [i.product] : []));
           setProducts((prev) => ({ ...prev, ...Object.fromEntries(ps.map((p) => [p.id, p])), ...Object.fromEntries(Object.values(prefs).map((p) => [p.id, p])) }));
           setItems((prev) => mergeRows(prev, rows));
+        }}
+        onRemove={async (ids) => {
+          setItems((prev) => prev.filter((i) => !ids.includes(i.id)));
+          await removeShoppingItems(ids);
         }}
       />
       <FavoritesSheet
