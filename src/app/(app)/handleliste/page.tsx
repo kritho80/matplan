@@ -978,7 +978,13 @@ function summarize(
 function shortMeal(m?: MealInfo) {
   if (!m) return null;
   const d = fromISO(m.date);
-  return `${m.title} (${WEEKDAYS[(d.getDay() + 6) % 7].slice(0, 3).toLowerCase()})`;
+  return `${shortTitle(m.title)} (${WEEKDAYS[(d.getDay() + 6) % 7].slice(0, 3).toLowerCase()})`;
+}
+
+/** Lange rettnavn kortes ned til maks 20 tegn i handlelisten */
+function shortTitle(title: string, max = 20) {
+  const t = title.trim();
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
 function ItemRow({
@@ -1124,7 +1130,7 @@ function ItemRow({
             ) : summary?.note ? (
               <span className="w-full text-stone-500">🍽 {summary.note}</span>
             ) : (
-              meal && <span>🍽 {meal.title}</span>
+              meal && <span>🍽 {shortMeal(meal)}</span>
             )}
             {isDone && checkedBy && (
               <span>
