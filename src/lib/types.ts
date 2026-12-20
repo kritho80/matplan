@@ -36,6 +36,9 @@ export type MealEntry = {
   source: string;
   dish_id: string | null;
   created_by: string | null;
+  /** Merket «handlet»: varene er kjøpt og middagen skal ikke i handlelisten */
+  shopped_at?: string | null;
+  shopped_by?: string | null;
   dish?: { image_url: string | null; category: string | null } | null;
 };
 

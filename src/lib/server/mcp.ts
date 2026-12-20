@@ -239,7 +239,11 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
   let mealId: string;
   if (current.length) {
     mealId = current[0].id;
-    const { error } = await db.from("meal_entries").update(payload).eq("id", mealId);
+    // Ny middag på dagen: ingrediensene er ikke handlet ennå
+    const { error } = await db
+      .from("meal_entries")
+      .update({ ...payload, shopped_at: null, shopped_by: null })
+      .eq("id", mealId);
     if (error) return { date: input.date, error: error.message };
     // Varer fra den gamle middagen som ikke er handlet, tas ut av handlelisten
     await db.from("shopping_items").delete().eq("meal_entry_id", mealId).neq("status", "bought");
@@ -383,6 +387,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           shopping_list: WEEK_STATE_LABEL[s.state].label,
           state: s.state,
           not_in_list: s.missing.length,
+          dinners_marked_shopped: s.shoppedMealIds.length,
         });
       }
 

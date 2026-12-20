@@ -347,7 +347,11 @@ function WeekPageInner() {
                   <span className="flex shrink-0 items-center gap-2 text-xs text-stone-500">
                     <RatingBadge ratings={ratings} k={{ dishId: meal.dish_id, url: meal.recipe_url }} />
                     {meal.recipe_url && <span title="Har oppskrift">📖</span>}
-                    {itemCounts[meal.id] ? (
+                    {meal.shopped_at ? (
+                      <span className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800">
+                        ✓ Handlet
+                      </span>
+                    ) : itemCounts[meal.id] ? (
                       <span className="chip py-0.5">
                         {itemCounts[meal.id]} varer
                       </span>

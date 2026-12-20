@@ -39,6 +39,8 @@ import {
   type StoreCategoryId,
 } from "@/lib/categories";
 
+import { setMealsShopped } from "@/lib/week-sync";
+
 const ITEM_SELECT = "*, product:products(*)";
 
 type Grouping = "all" | "store" | "meal";
@@ -453,6 +455,13 @@ export default function ShoppingListPage() {
     await getSupabase().from("shopping_items").delete().in("id", ids);
   }
 
+  // Middagen er handlet: varene fra den tas ut av listen og legges ikke inn igjen
+  async function markMealShopped(mealId: string) {
+    setItems((prev) => prev.filter((i) => i.meal_entry_id !== mealId));
+    const err = await setMealsShopped([mealId], me.id, true);
+    if (err) load();
+  }
+
   const needed = items.filter((i) => i.status === "needed");
   const done = items.filter((i) => i.status !== "needed");
 
@@ -593,11 +602,26 @@ export default function ShoppingListPage() {
       <div className="space-y-4 px-4 pt-4">
         {groups.map((g) => (
           <section key={g.key}>
-            {g.title && (
-              <h2 className="mb-1 px-1 text-sm font-semibold text-stone-500">
-                {g.title}
-              </h2>
-            )}
+            {g.title &&
+              (grouping === "meal" && g.key !== "none" ? (
+                <div className="mb-1 flex items-center justify-between gap-2 px-1">
+                  <h2 className="min-w-0 text-sm font-semibold text-stone-500">
+                    {g.title}
+                  </h2>
+                  <button
+                    type="button"
+                    className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-sky-800 active:bg-sky-50"
+                    onClick={() => markMealShopped(g.key)}
+                    title="Middagen er handlet – varene tas ut av listen"
+                  >
+                    ✓ Handlet
+                  </button>
+                </div>
+              ) : (
+                <h2 className="mb-1 px-1 text-sm font-semibold text-stone-500">
+                  {g.title}
+                </h2>
+              ))}
             {g.items.length > 0 ? (
               <ul className="card divide-y divide-stone-100">
                 {buildRows(g.items, products, meals).map((row) => {

@@ -30,6 +30,8 @@ export function shoppingProduct(
  */
 
 export type WeekMeal = Pick<MealEntry, "id" | "date" | "title"> & {
+  /** Merket «handlet»: ingrediensene skal ikke i handlelisten */
+  shopped_at?: string | null;
   dish?: { category: string | null } | null;
 };
 
@@ -44,7 +46,7 @@ export type WeekState =
   | "out_of_sync"
   /** Merket som bestilt (og ingenting er endret siden) */
   | "ordered"
-  /** Alt er lagt inn og krysset av som handlet / har */
+  /** Alt er lagt inn og krysset av som handlet / har, eller middagene er merket handlet */
   | "done";
 
 export type WeekDiff = {
@@ -70,6 +72,10 @@ export type WeekSync = WeekDiff & {
   ingredientCount: number;
   linkedCount: number;
   orderedAt: string | null;
+  /** Middager som ikke er merket handlet */
+  openMealIds: string[];
+  /** Middager som er merket handlet */
+  shoppedMealIds: string[];
 };
 
 function statusFor(ing: MealIngredient, item: ShoppingItem): ItemStatus {
@@ -86,7 +92,14 @@ export function computeWeek(
 ): WeekSync {
   const mealById = new Map(meals.map((m) => [m.id, m]));
   const mealIds = new Set(meals.map((m) => m.id));
-  const ings = ingredients.filter((i) => mealIds.has(i.meal_entry_id));
+  // Middager merket «handlet» er ferdige: ingrediensene skal ikke i listen
+  const shoppedIds = new Set(meals.filter((m) => m.shopped_at).map((m) => m.id));
+  const ings = ingredients.filter(
+    (i) => mealIds.has(i.meal_entry_id) && !shoppedIds.has(i.meal_entry_id),
+  );
+  const shoppedIngCount = ingredients.filter((i) =>
+    shoppedIds.has(i.meal_entry_id),
+  ).length;
   const ingIds = new Set(ings.map((i) => i.id));
   const weekItems = items.filter(
     (i) =>
@@ -139,7 +152,8 @@ export function computeWeek(
 
   const linked = byIng.size;
   let state: WeekState;
-  if (!ings.length && !diff.removed.length) state = "empty";
+  if (!ings.length && !diff.removed.length)
+    state = shoppedIngCount ? "done" : "empty";
   else if (!linked && !diff.removed.length) state = "not_added";
   else if (diff.missing.length || diff.changed.length || diff.removed.length)
     state = "out_of_sync";
@@ -153,6 +167,8 @@ export function computeWeek(
     ingredientCount: ings.length,
     linkedCount: linked,
     orderedAt,
+    openMealIds: meals.filter((m) => !shoppedIds.has(m.id)).map((m) => m.id),
+    shoppedMealIds: [...shoppedIds],
   };
 }
 
@@ -165,7 +181,7 @@ export async function loadWeekData(
 ) {
   const { data: mealsData } = await supabase
     .from("meal_entries")
-    .select("id,date,title,dish:dishes(category)")
+    .select("id,date,title,shopped_at,dish:dishes(category)")
     .eq("family_id", familyId)
     .eq("meal_type", "dinner")
     .gte("date", from)
@@ -295,6 +311,36 @@ export async function syncWeek(
         diff.removed.map((r) => r.item.id),
       );
     if (error) return error.message;
+  }
+  return null;
+}
+
+/**
+ * Merk middager som handlet (eller angre).
+ * Handlet: varene middagene har i handlelisten fjernes, og ingrediensene legges ikke inn igjen.
+ * Angre: middagene blir vanlige igjen og kan legges i handlelisten på nytt.
+ */
+export async function setMealsShopped(
+  mealIds: string[],
+  memberId: string,
+  shopped: boolean,
+  supabase: SupabaseClient = getSupabase(),
+) {
+  if (!mealIds.length) return null;
+  const { error } = await supabase
+    .from("meal_entries")
+    .update({
+      shopped_at: shopped ? new Date().toISOString() : null,
+      shopped_by: shopped ? memberId : null,
+    })
+    .in("id", mealIds);
+  if (error) return error.message;
+  if (shopped) {
+    const { error: delError } = await supabase
+      .from("shopping_items")
+      .delete()
+      .in("meal_entry_id", mealIds);
+    if (delError) return delError.message;
   }
   return null;
 }

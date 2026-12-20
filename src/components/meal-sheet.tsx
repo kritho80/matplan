@@ -26,6 +26,7 @@ import {
 } from "@/lib/types";
 import { IngredientEditor } from "@/components/ingredient-editor";
 import { isStaple, loadStaples } from "@/lib/staples";
+import { setMealsShopped } from "@/lib/week-sync";
 import type { FamilyStaple } from "@/lib/types";
 import {
   ingredientToDraft,
@@ -448,6 +449,15 @@ function MealForm({
     setError(msg);
   }
 
+  async function toggleShopped() {
+    if (!meal) return;
+    setBusy(true);
+    const err = await setMealsShopped([meal.id], me.id, !meal.shopped_at);
+    if (err) return fail(err);
+    setBusy(false);
+    onSaved();
+  }
+
   async function remove() {
     if (!meal) return;
     setBusy(true);
@@ -841,6 +851,22 @@ function MealForm({
         </div>
       )}
 
+      {meal && (
+        <button
+          type="button"
+          className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium ${
+            meal.shopped_at
+              ? "bg-sky-50 text-sky-800 active:bg-sky-100"
+              : "border border-stone-200 text-stone-700 active:bg-stone-50"
+          }`}
+          onClick={toggleShopped}
+          disabled={busy}
+        >
+          {meal.shopped_at
+            ? "✓ Handlet · angre"
+            : "🛒 Merk som handlet (tas ut av handlelisten)"}
+        </button>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-3">
         {meal && (

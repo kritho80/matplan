@@ -9,6 +9,7 @@ import { WEEKDAYS, fromISO } from "@/lib/dates";
 import {
   WEEK_STATE_LABEL,
   loadWeekData,
+  setMealsShopped,
   setWeekOrdered,
   syncWeek,
   type ProductPrefs,
@@ -121,6 +122,7 @@ export function WeekSyncPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
+  const [confirmShopped, setConfirmShopped] = useState(false);
 
   const pending =
     sync.missing.length + sync.changed.length + sync.removed.length;
@@ -151,6 +153,26 @@ export function WeekSyncPanel({
     if (err) setError(err);
     else onDone?.();
   }
+
+  async function shopped(value: boolean) {
+    setBusy(true);
+    setError(null);
+    const err = await setMealsShopped(
+      value ? sync.openMealIds : sync.shoppedMealIds,
+      me.id,
+      value,
+    );
+    setBusy(false);
+    if (err) setError(err);
+    else {
+      setConfirmShopped(false);
+      onDone?.();
+    }
+  }
+
+  const allShopped = !sync.openMealIds.length && sync.shoppedMealIds.length > 0;
+  // Varer fra de åpne middagene som ligger i handlelisten nå (fjernes når uken merkes handlet)
+  const inList = sync.linkedCount + sync.removed.length;
 
   if (sync.state === "empty")
     return compact ? null : (
@@ -199,7 +221,7 @@ export function WeekSyncPanel({
               : "Oppdater handlelisten"}
         </button>
       )}
-      {(sync.state === "in_list" || sync.state === "done") && (
+      {(sync.state === "in_list" || sync.state === "done") && !allShopped && (
         <button
           type="button"
           className="btn-secondary w-full"
@@ -219,7 +241,63 @@ export function WeekSyncPanel({
           Angre «bestilt»
         </button>
       )}
+      {sync.openMealIds.length > 0 && (
+        <button
+          type="button"
+          className="btn-ghost w-full text-sm text-sky-800"
+          onClick={() => setConfirmShopped(true)}
+          disabled={busy}
+        >
+          ✓ Merk hele uken som handlet
+        </button>
+      )}
+      {allShopped && (
+        <button
+          type="button"
+          className="btn-ghost w-full text-sm text-stone-500"
+          onClick={() => shopped(false)}
+          disabled={busy}
+        >
+          Angre «handlet» for uken
+        </button>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <Sheet
+        open={confirmShopped}
+        onClose={() => setConfirmShopped(false)}
+        title="Merke uken som handlet?"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-stone-600">
+            Middagene denne uken regnes som handlet, og ingrediensene legges
+            ikke i handlelisten.
+            {inList > 0 &&
+              ` ${inList} ${inList === 1 ? "vare" : "varer"} fra uken tas ut av handlelisten.`}
+          </p>
+          {error && <p className="text-red-600">{error}</p>}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              className="btn-secondary flex-1"
+              onClick={() => setConfirmShopped(false)}
+            >
+              Avbryt
+            </button>
+            <button
+              type="button"
+              className="btn-primary flex-1"
+              onClick={() => shopped(true)}
+              disabled={busy}
+            >
+              {busy ? "Merker …" : "✓ Handlet"}
+            </button>
+          </div>
+          <p className="text-center text-xs text-stone-400">
+            Du kan angre senere, da kan uken legges i handlelisten igjen.
+          </p>
+        </div>
+      </Sheet>
 
       <Sheet
         open={details}
