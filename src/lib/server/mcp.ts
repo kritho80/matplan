@@ -69,6 +69,7 @@ Kommentar per dag: sier brukeren at de skal bort, har trening e.l. en dag, lagre
 Forslag til én dag («foreslå middag til tirsdag»):
 - Finn 3 varierte forslag (helst minst ett fra rettebanken og ett fra en oppskriftsside) og lagre dem med suggest_dinners. Da vises de som kort på dagen i appen, med bilde, kilde og tid, og familien velger der. Ikke legg inn middagen selv med add_dinner når brukeren ber om forslag.
 - Vet familien hvilken rett de vil ha («finn oppskrifter på pinnekjøtt til lørdag»): finn 3 ulike oppskrifter på den retten (gjerne fra forskjellige oppskriftssider, les dem med get_web_recipe) og lagre dem med suggest_dinners. Når de trykker «Velg» i appen, kan varene legges rett i handlelisten.
+- En dag kan ha flere retter med hver sin oppskrift (pinnekjøtt + kålrotstappe). Legg tilbehøret inn med add_dinner og also: true.
 
 Datoer er YYYY-MM-DD. Uker starter mandag.`;
 
@@ -158,7 +159,8 @@ async function matchProducts(ctx: Ctx, lines: { name: string; quantity?: string 
   return map;
 }
 
-async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staples: FamilyStaple[]) {
+/** replace: bytt ut det som står på dagen · "also": legg retten til i tillegg (f.eks. tilbehør) */
+async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean | "also", staples: FamilyStaple[]) {
   const { db, familyId } = ctx;
   let lines = input.ingredients?.map((i) => ({
     name: i.name.trim(),
@@ -213,11 +215,12 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean, staple
     .eq("family_id", familyId)
     .eq("meal_type", "dinner")
     .eq("date", input.date);
-  const current = (existing as { id: string; title: string }[] | null) ?? [];
+  const onDay = (existing as { id: string; title: string }[] | null) ?? [];
+  const current = replace === "also" ? [] : onDay;
   if (current.length && !replace)
     return {
       date: input.date,
-      error: `Det står allerede «${current.map((m) => m.title).join(", ")}» på denne dagen. Spør brukeren om middagen skal byttes ut (replace: true).`,
+      error: `Det står allerede «${current.map((m) => m.title).join(", ")}» på denne dagen. Spør brukeren om middagen skal byttes ut (replace: true), eller om retten skal legges til i tillegg (also: true).`,
     };
 
   const products = await matchProducts(
@@ -510,17 +513,21 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Legg til middag",
       description:
-        "Legger én middag i menyen på en dato, med ingredienser. Står det noe der fra før, feiler kallet med mindre replace er true. Handlelisten oppdateres ikke – bruk add_week_to_shopping_list etterpå.",
+        "Legger én middag (eller én rett) i menyen på en dato, med ingredienser. En dag kan ha flere retter, f.eks. pinnekjøtt og kålrotstappe med hver sin oppskrift: bruk also: true for å legge til en rett i tillegg. Står det noe der fra før, feiler kallet ellers med mindre replace er true. Handlelisten oppdateres ikke – bruk add_week_to_shopping_list etterpå.",
       inputSchema: {
         ...dinnerSchema.shape,
         replace: z.boolean().optional().describe("Bytt ut middagen som står på dagen fra før"),
+        also: z
+          .boolean()
+          .optional()
+          .describe("Legg retten til i tillegg til det som står på dagen (tilbehør, dessert, en rett til)"),
       },
     },
-    async ({ replace, ...input }) => {
+    async ({ replace, also, ...input }) => {
       const c = await ctx();
       if (typeof c === "string") return fail(c);
       const staples = await loadStaples(c);
-      const r = await saveDinner(c, input, replace ?? false, staples);
+      const r = await saveDinner(c, input, also ? "also" : (replace ?? false), staples);
       return "error" in r && r.error ? fail(r.error) : text(r);
     },
   );

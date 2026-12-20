@@ -359,6 +359,14 @@ function WeekPageInner() {
                   </span>
                 </button>
               ))}
+              {day.meals.length > 0 && (
+                <button
+                  className="min-h-11 w-full px-4 py-2 text-left text-sm text-stone-400 active:bg-stone-50"
+                  onClick={() => setEditing({ date: day.iso, meal: null })}
+                >
+                  + Legg til tilbehør eller en rett til
+                </button>
+              )}
               {day.meals.length === 0 && day.suggestions.length > 0 && (
                 <DaySuggestions
                   suggestions={day.suggestions}
@@ -422,6 +430,7 @@ function WeekPageInner() {
         date={editing?.date ?? from}
         meal={editing?.meal ?? null}
         dayNote={editing ? (dayNotes.find((n) => n.date === editing.date)?.note ?? "") : ""}
+        extra={!!editing && !editing.meal && days.some((d) => d.iso === editing.date && d.meals.length > 0)}
         onClose={() => setEditing(null)}
         onSaved={() => {
           setEditing(null);
