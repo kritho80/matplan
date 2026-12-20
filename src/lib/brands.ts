@@ -28,3 +28,22 @@ export function stripBrand(name: string): string {
   if (!s) return original;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/**
+ * Navn i oppskrifter som skal hete som grunnvaren i Matplan (Thomas 2026-12-20: meierismør → Smør),
+ * så retten og handlelisten bruker den generelle varen.
+ */
+const CANONICAL: Record<string, string> = {
+  meierismør: "Smør",
+  "usaltet meierismør": "Usaltet smør",
+  "lett rømme": "Lettrømme",
+  "creme fraiche": "Crème fraîche",
+  "crème fraiche": "Crème fraîche",
+  "lett melk": "Lettmelk",
+  "hel melk": "Helmelk",
+};
+
+/** «Meierismør» → «Smør». Andre navn returneres uendret. */
+export function canonicalName(name: string): string {
+  return CANONICAL[name.trim().toLowerCase()] ?? name;
+}
