@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/page-header";
 import { formatCount, parseCount, parseItemLine } from "@/lib/items";
 import {
   formatAmount,
+  convertForPack,
   packSize,
   packsFor,
   parseAmount,
@@ -879,8 +880,11 @@ function buildRows(
   return rows;
 }
 
-function memberAmounts(members: ShoppingItem[], pack: Amount | null) {
+function memberAmounts(members: ShoppingItem[], pack: Amount | null, name: string) {
   return members.map((m) => {
+    // «1,5 ss» smør på en vare som selges i gram → 22,5 g
+    const converted = convertForPack(m.quantity, pack, name || m.name);
+    if (converted) return converted;
     const a = parseAmount(m.quantity);
     // «1» / «2 stk» på et produkt som selges i vekt/volum = antall pakker
     if (a && a.base === "stk" && pack && pack.base !== "stk") {
@@ -894,8 +898,8 @@ function memberAmounts(members: ShoppingItem[], pack: Amount | null) {
 }
 
 /** Summerer når enhetene passer sammen, ellers «1 ss + 50 g» */
-function totalOf(members: ShoppingItem[], pack: Amount | null) {
-  const amounts = memberAmounts(members, pack);
+function totalOf(members: ShoppingItem[], pack: Amount | null, name = "") {
+  const amounts = memberAmounts(members, pack, name);
   const bases = new Set(amounts.map((a) => a?.base));
   let total: Amount | null = null;
   if (!amounts.includes(null) && bases.size === 1) {
@@ -917,7 +921,8 @@ function summarize(
   meals: Record<string, MealInfo>,
 ): RowSummary {
   const pack = packSize(product);
-  const { total, amount } = totalOf(members, pack);
+  const name = product?.name ?? members[0]?.name ?? "";
+  const { total, amount } = totalOf(members, pack, name);
   const count = total ? packsFor(total, pack) : null;
   const byMeal = new Map<string, ShoppingItem[]>();
   for (const m of members) {
@@ -936,7 +941,7 @@ function summarize(
           )
           .map(([id, ms]) => ({
             label: shortMeal(meals[id]) ?? "Rett",
-            amount: totalOf(ms, pack).amount,
+            amount: totalOf(ms, pack, name).amount,
           }))
       : [];
   const parts: string[] = [];
@@ -1034,7 +1039,7 @@ function ItemRow({
                 {summary?.packs && ` (${summary.packs})`}
               </span>
             )}
-            {!summary?.packs && packs !== null && packs > 1 && (
+            {!summary?.packs && packs !== null && packs >= 1 && (
               <span className="font-semibold text-stone-700">
                 {" "}
                 · {packs} pk
@@ -1129,7 +1134,7 @@ function ItemRow({
               −
             </button>
           )}
-          {counted.count > 1 && (
+          {counted.count >= 1 && (
             <span
               className="min-w-7 text-center text-sm font-semibold tabular-nums"
               aria-label="Antall"
