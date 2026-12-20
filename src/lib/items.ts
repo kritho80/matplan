@@ -64,6 +64,12 @@ export function parseItemLine(line: string): { name: string; quantity: string | 
 
 const PREP_SUFFIX =
   /\s+(?:i\s+(?:små\s+|store\s+|tynne\s+|grove\s+)?(?:biter|bitar|terninger|skiver|strimler|båter|staver|ringer)|(?:fin|grov)?hakket|finsnittet|strimlet|revet|skrelt|presset|knust|oppskåret|delt|til\s+(?:steking|servering|pynt)|etter\s+smak|uten\s+skall)$/i;
+/** Ett eller to ord før et tall: «varmrøkt 300 g laks». */
+const LEAD_RE = /^([\p{L}][\p{L}-]*(?:\s+[\p{L}][\p{L}-]*)?)\s+((?:\d|[½¼¾⅓⅔⅛])(?![\d.,]*\s*%).*)$/u;
+/** Størrelse foran mengden tas bort («liten 1 stykk brokkoli» → Brokkoli). */
+const SIZE_WORDS = /^(?:liten|lite|små|stor|stort|store|middels|ca\.?|cirka|omtrent)$/i;
+/** «Lettmelk 1,0 % fett» → «Lettmelk» (kommaet i tallet ville ellers kuttet navnet). */
+const FAT_RE = /\s*\d+(?:[.,]\d+)?\s*%(?:\s*fett)?/gi;
 const PREP_PREFIX = /^(?:finhakket|grovhakket|finsnittet|strimlet|presset|skrelt)\s+/i;
 
 /**
@@ -71,15 +77,19 @@ const PREP_PREFIX = /^(?:finhakket|grovhakket|finsnittet|strimlet|presset|skrelt
  * («rødløk, finhakket» → «Rødløk», «2 fedd hvitløk (presset)» → «Hvitløk», «Hurtigris eller annen ris» → «Hurtigris»).
  */
 export function parseRecipeLine(line: string): { name: string; quantity: string | null } | null {
-  const p = parseItemLine(line);
+  // «varmrøkt 300 g laks» / «liten 1 stykk brokkoli» (tine.no): beskrivelsen står før mengden
+  const lead = line.trim().match(LEAD_RE);
+  const p = parseItemLine(lead ? lead[2] : line);
   if (!p) return null;
   let name = p.name
+    .replace(FAT_RE, " ")
     .replace(/\([^)]*\)/g, " ")
     .split(/\s*[,;:]\s*|\s+eller\s+|\s+\/\s+/i)[0]
     .replace(/\s+/g, " ")
     .trim();
   for (let i = 0; i < 3; i++) name = name.replace(PREP_SUFFIX, "").replace(PREP_PREFIX, "").trim();
   if (!name) name = p.name;
+  if (lead && p.quantity && !SIZE_WORDS.test(lead[1])) name = `${lead[1].toLowerCase()} ${name.toLowerCase()}`;
   return { quantity: p.quantity, name: stripBrand(capitalize(name)) };
 }
 
