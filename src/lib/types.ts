@@ -128,7 +128,7 @@ export type Product = {
   unit: ProductUnit | null;
   category: string | null;
   image_url: string | null;
-  /** Fotobilde til generelle varer: hentet fra Unsplash/Pexels, vises fra kilden. */
+  /** Reservert for fotobilder av generelle varer senere (kolonnene finnes, brukes ikke ennå). */
   image_source?: PhotoSource | null;
   /** Fotografens navn og lenke til bildet (kreditering). */
   image_credit?: string | null;
