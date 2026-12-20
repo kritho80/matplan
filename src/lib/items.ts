@@ -66,8 +66,8 @@ const PREP_SUFFIX =
   /\s+(?:i\s+(?:små\s+|store\s+|tynne\s+|grove\s+)?(?:biter|bitar|terninger|skiver|strimler|båter|staver|ringer)|(?:fin|grov)?hakket|finsnittet|strimlet|revet|skrelt|presset|knust|oppskåret|delt|til\s+(?:steking|servering|pynt)|etter\s+smak|uten\s+skall)$/i;
 /** Ett eller to ord før et tall: «varmrøkt 300 g laks». */
 const LEAD_RE = /^([\p{L}][\p{L}-]*(?:\s+[\p{L}][\p{L}-]*)?)\s+((?:\d|[½¼¾⅓⅔⅛])(?![\d.,]*\s*%).*)$/u;
-/** Størrelse foran mengden tas bort («liten 1 stykk brokkoli» → Brokkoli). */
-const SIZE_WORDS = /^(?:liten|lite|små|stor|stort|store|middels|ca\.?|cirka|omtrent)$/i;
+/** Størrelse og «valgfri» foran mengden tas bort («liten 1 stykk brokkoli» → Brokkoli, «valgfri 200 g sopp» → Sopp). */
+const SIZE_WORDS = /^(?:valgfri|valgfritt|valgfrie|liten|lite|små|stor|stort|store|middels|ca\.?|cirka|omtrent)$/i;
 /** «Lettmelk 1,0 % fett» → «Lettmelk» (kommaet i tallet ville ellers kuttet navnet). */
 const FAT_RE = /\s*\d+(?:[.,]\d+)?\s*%(?:\s*fett)?/gi;
 const PREP_PREFIX = /^(?:finhakket|grovhakket|finsnittet|strimlet|presset|skrelt)\s+/i;
