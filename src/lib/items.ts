@@ -1,3 +1,5 @@
+import { stripBrand } from "@/lib/brands";
+
 /** Norske enheter (og vanlige varianter) → kortform. */
 const UNIT_ALIASES: Record<string, string> = {
   g: "g", gr: "g", gram: "g", kg: "kg", kilo: "kg", hg: "hg",
@@ -78,7 +80,7 @@ export function parseRecipeLine(line: string): { name: string; quantity: string 
     .trim();
   for (let i = 0; i < 3; i++) name = name.replace(PREP_SUFFIX, "").replace(PREP_PREFIX, "").trim();
   if (!name) name = p.name;
-  return { quantity: p.quantity, name: capitalize(name) };
+  return { quantity: p.quantity, name: stripBrand(capitalize(name)) };
 }
 
 function capitalize(s: string) {

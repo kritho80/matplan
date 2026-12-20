@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Product } from "@/lib/types";
+import { stripBrand } from "@/lib/brands";
 
 /**
  * Kobler varenavn fra en oppskrift til det generelle vareregisteret (products.kind = 'generic'),
@@ -8,8 +9,21 @@ import type { Product } from "@/lib/types";
  */
 const ADJ = /^(?:gul|gule|rød|røde|grønn|grønne|hvit|hvite|fersk|ferske|frossen|frosne|liten|små|stor|store|økologisk|økologiske|frisk|friske|søt|søte)\s+/i;
 
+/** Navn i oppskrifter som betyr en generell vare med et annet navn i registeret. */
+const SYNONYMS: Record<string, string> = {
+  meierismør: "smør",
+  "usaltet smør": "smør",
+  "lett rømme": "lettrømme",
+  "creme fraiche": "crème fraîche",
+  "crème fraiche": "crème fraîche",
+  "lett melk": "lettmelk",
+  "hel melk": "helmelk",
+};
+
 function variants(name: string): string[] {
-  const base = name.trim().toLowerCase();
+  // «Lettrømme 18 %» → «lettrømme»
+  let base = stripBrand(name).toLowerCase().replace(/\s*\d+(?:[.,]\d+)?\s*%$/, "").trim();
+  base = SYNONYMS[base] ?? base;
   const out: string[] = [];
   const add = (v: string) => {
     if (v.length >= 2 && !out.includes(v)) out.push(v);
