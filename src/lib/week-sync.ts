@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
-import { itemCategory, productLabel } from "@/lib/products";
+import { productLabel } from "@/lib/products";
+import { loadRegistry, registryCategory } from "@/lib/registry";
 import type {
   ItemStatus,
   MealEntry,
@@ -244,6 +245,26 @@ export async function loadProductPrefs(
   return prefs;
 }
 
+/** Slår opp butikkategorien ut fra produktet varen er koblet til, ellers navnet i vareregisteret. */
+async function loadCategories(
+  productIds: (string | null | undefined)[],
+  supabase: SupabaseClient,
+  needed: boolean,
+) {
+  const ids = [...new Set(productIds.filter((x): x is string => !!x))];
+  const [registry, { data }] = await Promise.all([
+    needed ? loadRegistry(supabase) : null,
+    ids.length
+      ? supabase.from("products").select("id,name,category").in("id", ids)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const byId = new Map(
+    ((data as Pick<Product, "id" | "name" | "category">[]) ?? []).map((p) => [p.id, p]),
+  );
+  return (name: string, productId: string | null | undefined) =>
+    registry ? registryCategory(name, productId ? byId.get(productId) : null, registry) : "annet";
+}
+
 /** Legger uken i handlelisten: nye varer inn, endrede oppdateres, fjernede tas ut. */
 export async function syncWeek(
   familyId: string,
@@ -251,6 +272,16 @@ export async function syncWeek(
   diff: WeekDiff,
   supabase: SupabaseClient = getSupabase(),
 ) {
+  // Kategorien følger varen i registeret, også når varen på linjen er byttet
+  const relabeled = diff.changed.filter((c) => c.patch.name !== undefined || c.patch.product_id !== undefined);
+  const categoryFor = await loadCategories(
+    [
+      ...diff.missing.map((m) => m.product_id),
+      ...relabeled.map((c) => (c.patch.product_id !== undefined ? c.patch.product_id : c.item.product_id)),
+    ],
+    supabase,
+    diff.missing.length + relabeled.length > 0,
+  );
   if (diff.missing.length) {
     // Uten familiens faste merke står den generelle varen (Thomas 2026-12-20). Merke velges med «Bytt».
     const { error } = await supabase.from("shopping_items").insert(
@@ -261,7 +292,7 @@ export async function syncWeek(
         name,
         quantity: ing.quantity,
         product_id,
-        category: itemCategory(ing.name, null),
+        category: categoryFor(ing.name, product_id),
         status: (ing.pantry ? "have" : "needed") as ItemStatus,
         added_by: memberId,
       })),
@@ -270,6 +301,11 @@ export async function syncWeek(
   }
   for (const c of diff.changed) {
     const patch: Record<string, unknown> = { ...c.patch };
+    if (relabeled.includes(c))
+      patch.category = categoryFor(
+        c.ing.name,
+        c.patch.product_id !== undefined ? c.patch.product_id : c.item.product_id,
+      );
     if (c.patch.status) {
       patch.checked_by = c.patch.status === "needed" ? null : memberId;
       patch.checked_at =

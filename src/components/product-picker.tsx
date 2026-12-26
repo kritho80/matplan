@@ -11,6 +11,8 @@ import {
   type ExternalProduct,
 } from "@/lib/products";
 import type { Product } from "@/lib/types";
+import { useRegistry } from "@/components/spelling-hint";
+import { findExact, suggestSpelling } from "@/lib/registry";
 import { ProductThumb } from "@/components/product-thumb";
 
 /**
@@ -78,6 +80,7 @@ export function ProductSuggestions({
   hideNewProduct?: boolean;
 }) {
   const { local, external, loading, storeNote } = useProductSearch(q);
+  const registry = useRegistry();
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,10 +95,14 @@ export function ProductSuggestions({
 
   const term = q.trim();
   if (!term) return null;
+  // Ingen treff i registeret: kanskje en skrivefeil («cherry tomtat») eller en annen skrivemåte
+  const exact = registry && !loading && !local.length ? findExact(term, registry) : null;
+  const similar = exact ? [exact] : registry && !loading && !local.length ? suggestSpelling(term, registry) : [];
   return (
     <div>
+      {similar.length > 0 && <p className="px-3 pt-3 text-sm font-medium text-amber-900">Mener du:</p>}
       <ul className="max-h-80 divide-y divide-stone-100 overflow-y-auto">
-        {local.map((p) => (
+        {[...similar, ...local].map((p) => (
           <li key={p.id}>
             <button type="button" className="flex w-full items-center gap-3 px-3 py-2 text-left active:bg-stone-50" onClick={() => onPick(p)}>
               <ProductThumb product={p} size={36} />
