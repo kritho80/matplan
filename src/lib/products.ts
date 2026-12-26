@@ -1,6 +1,6 @@
 import { getSupabase } from "@/lib/supabase/client";
 import type { Product, ProductUnit } from "@/lib/types";
-import { CATEGORY_BY_ID, guessCategory, isCategoryId, type StoreCategoryId } from "@/lib/categories";
+import { CATEGORY_BY_ID, isCategoryId } from "@/lib/categories";
 
 /** De 14 allergenene som må merkes i Norge/EU. */
 export const ALLERGENS = [
@@ -119,11 +119,6 @@ export async function saveExternalProduct(
     return { error: error.message };
   }
   return data as Product;
-}
-
-/** Butikkategori for en vare: produktets kategori hvis den finnes, ellers gjettet ut fra navnet. */
-export function itemCategory(name: string, product?: Pick<Product, "category"> | null): StoreCategoryId {
-  return guessCategory(name, product?.category);
 }
 
 export function categoryLabel(category: string | null | undefined) {

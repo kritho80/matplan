@@ -10,7 +10,7 @@ import { DISH_CATEGORIES, guessDishCategory } from "@/lib/dish-categories";
 import { parseRecipeLine } from "@/lib/items";
 import { canonicalName, stripBrand } from "@/lib/brands";
 import { matchGenericProducts } from "@/lib/match-products";
-import { itemCategory } from "@/lib/products";
+import { loadRegistry, registryCategory } from "@/lib/registry";
 import { isStaple } from "@/lib/staples";
 import { fetchRecipe } from "@/lib/server/recipe-page";
 import { computeWeek, loadProductPrefs, loadWeekData, shoppingProduct, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
@@ -151,10 +151,10 @@ async function loadStaples(ctx: Ctx): Promise<FamilyStaple[]> {
 /** Koble varenavn til generelle varer (f.eks. «Gul paprika» → Paprika), så handlelisten kan regne pakker. */
 async function matchProducts(ctx: Ctx, lines: { name: string; quantity?: string | null }[]) {
   const matches = await matchGenericProducts(ctx.db, lines);
-  const map = new Map<string, { id: string; category: string | null }>();
+  const map = new Map<string, { id: string; name: string; category: string | null }>();
   lines.forEach((l, i) => {
     const p = matches[i];
-    if (p) map.set(l.name.trim().toLowerCase(), { id: p.id, category: p.category });
+    if (p) map.set(l.name.trim().toLowerCase(), { id: p.id, name: p.name, category: p.category });
   });
   return map;
 }
@@ -641,7 +641,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const c = await ctx();
       if (typeof c === "string") return fail(c);
       const products = await matchProducts(c, items);
-      const prefs = await loadProductPrefs(c.familyId, c.db);
+      const [prefs, registry] = await Promise.all([loadProductPrefs(c.familyId, c.db), loadRegistry(c.db)]);
       const { error } = await c.db.from("shopping_items").insert(
         items.map((i) => {
           // Familiens faste merkevare for den generelle varen, hvis den er valgt
@@ -655,7 +655,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
             name: p.name,
             quantity: i.quantity?.trim() || null,
             product_id: p.product_id,
-            category: itemCategory(i.name, prod),
+            category: registryCategory(i.name, prod, registry),
             status: "needed",
             added_by: c.member.id,
           };

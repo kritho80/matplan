@@ -59,13 +59,13 @@ const KEYWORDS: [StoreCategoryId, string[]][] = [
   ],
   [
     "kjott",
-    ["kjøttdeig", "karbonadedeig", "kylling", "kyllingfilet", "kyllinglår", "svin", "storfe", "biff", "entrecôte", "entrecote", "indrefilet", "koteletter", "nakkekoteletter", "bacon", "pølse", "pølser", "grillpølse", "wienerpølse", "kjøttboller", "kjøttkaker", "medisterkaker", "karbonader", "hamburger", "lam", "får", "ribbe", "svinekjøtt", "kalkun", "and", "vilt", "kjøtt", "pulled pork", "kebab"],
+    ["pinnekjøtt", "vossakorv", "kjøttdeig", "karbonadedeig", "kylling", "kyllingfilet", "kyllinglår", "svin", "storfe", "biff", "entrecôte", "entrecote", "indrefilet", "koteletter", "nakkekoteletter", "bacon", "pølse", "pølser", "grillpølse", "wienerpølse", "kjøttboller", "kjøttkaker", "medisterkaker", "karbonader", "hamburger", "lam", "får", "ribbe", "svinekjøtt", "kalkun", "and", "vilt", "kjøtt", "pulled pork", "kebab"],
   ],
   ["fisk", ["laks", "torsk", "sei", "fisk", "reker", "scampi", "tunfisk", "ørret", "makrell", "sild", "krabbe", "blåskjell", "fiskekaker", "fiskepudding", "lutefisk", "klippfisk", "hyse"]],
   ["torr", ["pasta", "spaghetti", "makaroni", "penne", "fusilli", "tagliatelle", "lasagneplater", "nudler", "ris", "jasminris", "basmatiris", "couscous", "bulgur", "quinoa", "hermetiske", "hakkede tomater", "tomatpuré", "kokosmelk", "bønner", "kikerter", "linser", "mais på boks", "tacoskjell", "tacoskjell", "buljong", "kraft"]],
   [
     "frukt",
-    ["eple", "epler", "banan", "pære", "appelsin", "klementin", "sitron", "lime", "druer", "jordbær", "bringebær", "blåbær", "melon", "vannmelon", "avokado", "mango", "ananas", "kiwi", "tomat", "agurk", "paprika", "løk", "rødløk", "vårløk", "purre", "hvitløk", "gulrot", "gulrøtter", "potet", "poteter", "søtpotet", "brokkoli", "blomkål", "kål", "spisskål", "rosenkål", "salat", "isberg", "ruccola", "spinat", "sopp", "champignon", "squash", "aubergine", "mais", "sukkererter", "bønnespirer", "ingefær", "chili", "persille", "koriander", "basilikum", "dill", "gressløk", "selleri", "rødbeter", "kålrot", "pastinakk", "grønnsaker", "frukt"],
+    ["eple", "epler", "banan", "pære", "appelsin", "klementin", "sitron", "lime", "druer", "jordbær", "bringebær", "blåbær", "melon", "vannmelon", "avokado", "avocado", "cherrytomat", "jalapeño", "brekkbønne", "mango", "ananas", "kiwi", "tomat", "agurk", "paprika", "løk", "rødløk", "vårløk", "purre", "hvitløk", "gulrot", "gulrøtter", "potet", "poteter", "søtpotet", "brokkoli", "blomkål", "kål", "spisskål", "rosenkål", "salat", "isberg", "ruccola", "spinat", "sopp", "champignon", "squash", "aubergine", "mais", "sukkererter", "bønnespirer", "ingefær", "chili", "persille", "koriander", "basilikum", "dill", "gressløk", "selleri", "rødbeter", "kålrot", "pastinakk", "grønnsaker", "frukt"],
   ],
   ["brod", ["brød", "loff", "rundstykker", "baguette", "ciabatta", "lomper", "lefse", "tortilla", "wraps", "pitabrød", "naanbrød", "hamburgerbrød", "pølsebrød", "knekkebrød", "flatbrød", "rugbrød", "croissant", "boller", "kanelboller", "polarbrød"]],
   [

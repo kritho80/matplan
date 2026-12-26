@@ -1,5 +1,6 @@
 import { getSupabase } from "@/lib/supabase/client";
-import { itemCategory, productLabel } from "@/lib/products";
+import { productLabel } from "@/lib/products";
+import { loadRegistry, registryCategory } from "@/lib/registry";
 import type { ProductPrefs } from "@/lib/week-sync";
 import type { FamilyList, FamilyListItem, Product, ShoppingItem } from "@/lib/types";
 
@@ -108,13 +109,14 @@ export async function addListItemsToShopping(
   prefs: ProductPrefs = {},
 ): Promise<ShoppingItem[]> {
   if (!items.length) return [];
+  const registry = await loadRegistry(getSupabase());
   const rows = items.map((i) => {
     const p = shoppingProductOf(i, prefs);
     return {
       name: p ? productLabel(p) : i.name,
       quantity: i.quantity || "1",
       product_id: p?.id ?? null,
-      category: itemCategory(p?.name ?? i.name, p),
+      category: registryCategory(i.name, p, registry),
       family_id: familyId,
       added_by: memberId,
     };

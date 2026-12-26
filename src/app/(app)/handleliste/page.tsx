@@ -9,7 +9,7 @@ import { FavoritesSheet, useFavorites } from "@/components/favorites-sheet";
 import { FamilyListsSheet } from "@/components/family-lists";
 import { addListItemsToShopping, removeShoppingItems } from "@/lib/family-lists";
 import { genericIdOf, setProductPref, switchItems } from "@/lib/product-prefs";
-import { loadProductPrefs, type ProductPrefs } from "@/lib/week-sync";
+import { loadProductPrefs, shoppingProduct, type ProductPrefs } from "@/lib/week-sync";
 import { PageHeader } from "@/components/page-header";
 import { formatCount, parseCount, parseItemLine } from "@/lib/items";
 import {
@@ -33,10 +33,13 @@ import type {
 import { ProductSuggestions } from "@/components/product-picker";
 import { ProductForm } from "@/components/product-form";
 import { ProductThumb } from "@/components/product-thumb";
-import { itemCategory, productLabel, productSubtitle } from "@/lib/products";
+import { productLabel, productSubtitle } from "@/lib/products";
+import { loadRegistry, matchLine, registryCategory, registryName, suggestSpelling } from "@/lib/registry";
+import { SpellingHint } from "@/components/spelling-hint";
 import {
   CATEGORY_BY_ID,
   categoryOrder,
+  guessCategory,
   isCategoryId,
   type StoreCategoryId,
 } from "@/lib/categories";
@@ -69,6 +72,8 @@ export default function ShoppingListPage() {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [showDone, setShowDone] = useState(true);
+  /** Varer som er lagt inn uten treff i registeret, men som ligner på noe («Mener du …?») */
+  const [spelling, setSpelling] = useState<{ item: ShoppingItem; options: Product[] }[]>([]);
   const [newProductName, setNewProductName] = useState<string | null>(null);
   const [staples, setStaples] = useState<FamilyStaple[]>([]);
   const [products, setProducts] = useState<Record<string, Product>>({});
@@ -266,18 +271,52 @@ export default function ShoppingListPage() {
       .filter((x): x is NonNullable<typeof x> => !!x);
     if (!parsed.length) return;
     setText("");
-    const { data } = await getSupabase()
-      .from("shopping_items")
-      .insert(
-        parsed.map((p) => ({
-          ...p,
-          category: itemCategory(p.name),
-          family_id: family.id,
-          added_by: me.id,
-        })),
-      )
-      .select("*");
-    if (data) setItems((prev) => mergeRows(prev, data as ShoppingItem[]));
+    const registry = await loadRegistry(getSupabase());
+    const found: Product[] = [];
+    const rows = parsed.map((p) => {
+      const generic = matchLine(p, registry);
+      const want = shoppingProduct(
+        { name: registryName(p.name, generic), product_id: generic?.id ?? null },
+        prefs,
+      );
+      const product = want.product ?? generic;
+      if (product) found.push(product);
+      return {
+        name: want.name,
+        quantity: p.quantity,
+        product_id: want.product_id,
+        category: registryCategory(p.name, product, registry),
+        family_id: family.id,
+        added_by: me.id,
+      };
+    });
+    if (found.length)
+      setProducts((prev) => ({ ...prev, ...Object.fromEntries(found.map((p) => [p.id, p])) }));
+    const { data } = await getSupabase().from("shopping_items").insert(rows).select("*");
+    if (!data) return;
+    const added = data as ShoppingItem[];
+    setItems((prev) => mergeRows(prev, added));
+    const unsure = added
+      .filter((i) => !i.product_id)
+      .map((item) => ({ item, options: suggestSpelling(item.name, registry) }))
+      .filter((s) => s.options.length);
+    if (unsure.length) setSpelling((prev) => [...prev, ...unsure]);
+  }
+
+  /** «Mener du …?»: bytter varen som ble skrevet feil med den fra registeret. */
+  async function fixSpelling(item: ShoppingItem, picked: Product) {
+    setSpelling((prev) => prev.filter((s) => s.item.id !== item.id));
+    const p = prefs[picked.id] ?? picked;
+    const registry = await loadRegistry(getSupabase());
+    const patch = {
+      name: productLabel(p),
+      product_id: p.id,
+      category: registryCategory(p.name, p, registry),
+    };
+    setProducts((prev) => ({ ...prev, [p.id]: p }));
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
+    const { error } = await getSupabase().from("shopping_items").update(patch).eq("id", item.id);
+    if (error) load();
   }
 
   // Det du skriver tolkes som «antall + navn», f.eks. «2 toro lasagne». Vi søker på navnet.
@@ -322,7 +361,7 @@ export default function ShoppingListPage() {
         name: productLabel(p),
         quantity,
         product_id: p.id,
-        category: itemCategory(p.name, p),
+        category: registryCategory(p.name, p, await loadRegistry(getSupabase())),
         family_id: family.id,
         added_by: me.id,
       })
@@ -406,12 +445,14 @@ export default function ShoppingListPage() {
     if (error) load();
   }
 
-  /** Butikkategorien til en vare: lagret kategori, ellers gjettet ut fra produkt/navn. */
+  /** Butikkategorien til en vare: lagret kategori, ellers produktets. Ukjente varer er «Annet». */
   const categoryOf = useCallback(
     (i: ShoppingItem): StoreCategoryId =>
       isCategoryId(i.category)
         ? i.category
-        : itemCategory(i.name, i.product_id ? products[i.product_id] : null),
+        : i.product_id && products[i.product_id]
+          ? guessCategory(products[i.product_id].name, products[i.product_id].category)
+          : "annet",
     [products],
   );
 
@@ -595,6 +636,19 @@ export default function ShoppingListPage() {
           </div>
         )
       )}
+
+      {spelling
+        .filter((s) => items.some((i) => i.id === s.item.id))
+        .map(({ item, options }) => (
+          <div key={item.id} className="px-4 pt-2">
+            <SpellingHint
+              name={item.name}
+              options={options}
+              onPick={(p) => fixSpelling(item, p)}
+              onKeep={() => setSpelling((prev) => prev.filter((s) => s.item.id !== item.id))}
+            />
+          </div>
+        ))}
 
       <div className="mx-4 mt-3 grid grid-cols-2 gap-2">
         <button type="button" className="btn-secondary w-full" onClick={() => setFavoritesOpen(true)}>
