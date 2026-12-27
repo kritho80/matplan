@@ -1,5 +1,7 @@
 "use client";
 
+import { Icon } from "@/components/icon";
+import { Segmented } from "@/components/segmented";
 import { DishThumb } from "@/components/recipe-link-card";
 import { RatingBadge, useRatings } from "@/components/star-rating";
 import { summarize } from "@/lib/ratings";
@@ -60,31 +62,36 @@ export default function DishesPage() {
               : `${shared.length} delte retter`
         }
         action={
-          <button className="btn-primary px-4 py-2 text-sm" onClick={() => setEditing("new")}>
-            + Ny rett
+          <button className="btn-primary px-4 py-2 text-sm whitespace-nowrap" onClick={() => setEditing("new")}>
+            <Icon name="plus" size={18} /> Ny rett
           </button>
         }
       />
       <div className="space-y-3 px-4 pt-3">
-        <div className="grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-          {(["mine", "favorites", "shared"] as const).map((s) => (
-            <button key={s} className={`rounded-lg py-2 ${source === s ? "bg-white shadow-sm" : "text-stone-600"}`} onClick={() => setSource(s)}>
-              {s === "mine" ? "Mine retter" : s === "favorites" ? "♥ Forslag" : "🌍 Felles"}
-            </button>
-          ))}
-        </div>
-        <input
-          className="input"
+        <Segmented
+          options={[
+            ["mine", "Mine retter"],
+            ["favorites", "Forslag"],
+            ["shared", "Felles"],
+          ]}
+          value={source}
+          onChange={setSource}
+        />
+        <div className="relative">
+          <Icon name="search" size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-500" />
+          <input
+          className="input input-search pl-10"
           type="search"
           placeholder={source === "mine" ? "Søk i dine retter" : source === "favorites" ? "Søk i forslagsbanken" : "Søk i fellesbanken"}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-        />
+          />
+        </div>
         <div className="flex gap-2">
           {(["all", "recipe", "ready_meal"] as const).map((f) => (
             <button
               key={f}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium ${filter === f ? "bg-stone-900 text-white" : "bg-stone-200 text-stone-700"}`}
+              className={`min-h-11 rounded-full px-4 text-sm font-medium ${filter === f ? "bg-stone-900 text-white" : "bg-fill text-stone-800"}`}
               onClick={() => setFilter(f)}
             >
               {f === "all" ? "Alle" : DISH_KIND_LABEL[f] + "er"}
@@ -98,7 +105,7 @@ export default function DishesPage() {
               <>
                 <p className="font-medium text-stone-700">Forslagsbanken er tom</p>
                 <p className="mt-1">
-                  Trykk ♡ på en rett, eller «Husk denne» på en middag eller et forslag fra AI. Da havner den her, og dukker opp som hurtigvalg når dere legger
+                  Trykk på hjertet på en rett, eller «Husk denne» på en middag eller et forslag fra AI. Da havner den her, og dukker opp som hurtigvalg når dere legger
                   til en middag.
                 </p>
               </>
@@ -125,7 +132,7 @@ export default function DishesPage() {
             const alreadyCopied = d.family_id !== family.id && mine.some((m) => m.copied_from === d.id);
             const own = d.family_id === family.id;
             return (
-              <li key={d.id} className="card flex items-start">
+              <li key={d.id} className="card flex items-start overflow-hidden">
                 <button className="flex min-w-0 flex-1 items-start gap-3 p-4 pr-1 text-left active:bg-stone-50" onClick={() => setEditing(d)}>
                   <DishThumb
                     image={d.image_url}
@@ -143,17 +150,17 @@ export default function DishesPage() {
                     }
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium">
+                    <span className="block text-[1.0625rem] leading-snug font-semibold">
                       {d.name}
-                      {own && d.visibility === "global" && <span className="ml-2 text-xs font-normal text-stone-400">🌍 Delt</span>}
-                      {!own && source === "favorites" && <span className="ml-2 text-xs font-normal text-stone-400">🌍 Fellesbanken</span>}
-                      {alreadyCopied && <span className="ml-2 text-xs font-normal text-brand-700">✓ Kopiert</span>}
+                      {own && d.visibility === "global" && <span className="ml-2 text-xs font-normal text-stone-400">Delt</span>}
+                      {!own && source === "favorites" && <span className="ml-2 text-xs font-normal text-stone-400">Fellesbanken</span>}
+                      {alreadyCopied && <span className="ml-2 text-xs font-normal text-brand-700">Kopiert</span>}
                     </span>
                     <span className="block truncate text-sm text-stone-500">
                       <RatingBadge ratings={ratings} k={{ dishId: d.id, url: d.url }} />
                       {summarize(ratings, { dishId: d.id, url: d.url }).avg ? " · " : ""}
-                      {d.link_only ? `🔗 Fra ${hostOf(d.url) ?? "lenke"}` : DISH_KIND_LABEL[d.kind]}
-                      {d.minutes && ` · ⏱ ${d.minutes} min`}
+                      {d.link_only ? `Fra ${hostOf(d.url) ?? "lenke"}` : DISH_KIND_LABEL[d.kind]}
+                      {d.minutes && ` · ${d.minutes} min`}
                       {ingr.length > 0 && ` · ${ingr.length} varer`}
                       {d.times_used > 0 && ` · brukt ${d.times_used} ${d.times_used === 1 ? "gang" : "ganger"}`}
                     </span>

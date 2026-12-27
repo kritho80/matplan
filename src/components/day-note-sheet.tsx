@@ -103,7 +103,7 @@ function DayNoteForm({ date, note, onSaved }: { date: string; note: DayNote | un
       <label className="flex min-h-11 items-center gap-3">
         <input
           type="checkbox"
-          className="h-5 w-5 accent-brand-600"
+          className="switch order-last ml-auto"
           checked={noDinner}
           onChange={(e) => setNoDinner(e.target.checked)}
         />

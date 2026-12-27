@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState } from "react";
 
 /** Enkel tagg-input: skriv og trykk Enter eller komma for å legge til. */
@@ -30,14 +31,14 @@ export function TagInput({
   }
 
   return (
-    <div className="rounded-xl border border-stone-300 bg-white p-2 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
+    <div className="rounded-xl bg-white p-2 focus-within:ring-2 focus-within:ring-brand-500">
       {value.length > 0 && (
         <div className="mb-1 flex flex-wrap gap-1.5">
           {value.map((v) => (
             <span key={v} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm ${toneClass}`}>
               {v}
               <button type="button" className="-mr-1 px-1 opacity-60" onClick={() => onChange(value.filter((x) => x !== v))} aria-label={`Fjern ${v}`}>
-                ✕
+                <Icon name="close" size={16} />
               </button>
             </span>
           ))}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -109,7 +110,7 @@ export function HeartButton({
       aria-label={on ? `Fjern ${label} fra forslagsbanken` : `Husk ${label} i forslagsbanken`}
       title={on ? "I forslagsbanken" : "Husk denne"}
     >
-      {on ? "♥" : "♡"}
+      <Icon name="heart" size={22} filled={on} />
     </button>
   );
 }
@@ -120,8 +121,8 @@ export function RememberButton({ on, busy, onToggle }: { on: boolean; busy?: boo
     <button
       type="button"
       disabled={busy}
-      className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${
-        on ? "border-rose-200 bg-rose-50 text-rose-600" : "border-stone-200 bg-white text-stone-600"
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-medium ${
+        on ? "bg-rose-100 text-rose-700" : "bg-fill text-stone-700"
       } active:bg-rose-50`}
       aria-pressed={on}
       onClick={(e) => {
@@ -129,7 +130,7 @@ export function RememberButton({ on, busy, onToggle }: { on: boolean; busy?: boo
         onToggle();
       }}
     >
-      <span aria-hidden>{on ? "♥" : "♡"}</span>
+      <Icon name="heart" size={16} filled={on} />
       {on ? "Husket" : "Husk denne"}
     </button>
   );

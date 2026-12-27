@@ -1,13 +1,51 @@
 @import "tailwindcss";
 
+/*
+ * Matplan følger iOS: grå systembakgrunn, hvite grupper uten ramme, systemfonten
+ * (San Francisco på Apple, Geist ellers), én grønn hovedknapp per visning.
+ */
 @theme {
-  --color-brand-50: #f0fdf4;
-  --color-brand-100: #dcfce7;
-  --color-brand-200: #bbf7d0;
-  --color-brand-500: #22c55e;
-  --color-brand-600: #16a34a;
-  --color-brand-700: #15803d;
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #eaf6ed;
+  --color-brand-100: #d6eedc;
+  --color-brand-200: #b0dfbc;
+  --color-brand-300: #7fcb93;
+  --color-brand-500: #30a14e;
+  --color-brand-600: #17823b;
+  --color-brand-700: #126b30;
+  --color-brand-800: #0f5727;
+  --color-brand-900: #0b401d;
+
+  /* Nøytrale farger: Apples kjølige systemgråtoner i stedet for Tailwinds varme «stone» */
+  --color-stone-50: #f2f2f7;
+  --color-stone-100: #ededf2;
+  --color-stone-200: #e2e2e8;
+  --color-stone-300: #c7c7cc;
+  --color-stone-400: #85858b;
+  --color-stone-500: #6a6a70;
+  --color-stone-600: #505055;
+  --color-stone-700: #3a3a3c;
+  --color-stone-800: #2c2c2e;
+  --color-stone-900: #1c1c1e;
+
+  --color-fill: rgb(118 118 128 / 0.12);
+  --color-fill-pressed: rgb(118 118 128 / 0.24);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-geist-sans), system-ui, sans-serif;
+
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-sheet: sheet-up 0.42s var(--ease-ios);
+  --animate-dim: dim-in 0.25s ease-out;
+
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes dim-in {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 html {
@@ -20,27 +58,95 @@ body {
   overscroll-behavior-y: none;
 }
 
+@layer base {
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-brand-500) 55%, transparent);
+    outline-offset: 2px;
+  }
+}
+
 @layer components {
+  .btn-primary,
+  .btn-secondary,
+  .btn-tinted {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold transition-[transform,background-color,opacity] duration-150 active:scale-[0.98] disabled:opacity-40;
+  }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white active:bg-brand-700 disabled:opacity-50;
+    @apply bg-brand-600 text-white active:bg-brand-700;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 font-medium text-stone-800 active:bg-stone-100 disabled:opacity-50;
+    @apply bg-fill text-stone-900 active:bg-fill-pressed;
+  }
+  /* Nest viktigst: grønn tekst på lys grønn flate */
+  .btn-tinted {
+    @apply bg-brand-100 text-brand-700 active:bg-brand-200;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-stone-600 active:bg-stone-100;
+    @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-stone-600 active:bg-fill disabled:opacity-40;
   }
+
   .input {
-    @apply w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-base outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+    @apply w-full rounded-xl bg-white px-4 py-3 text-base transition-shadow outline-none placeholder:text-stone-400 focus:ring-2 focus:ring-brand-500;
+  }
+  /* Felt inne i en hvit gruppe får grå flate, ellers forsvinner de */
+  .card .input,
+  .input-search {
+    @apply bg-fill;
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-stone-600;
+    @apply mb-1.5 block text-sm font-medium text-stone-600;
   }
+
   .card {
-    @apply rounded-2xl border border-stone-200 bg-white;
+    @apply rounded-[1.375rem] bg-white;
+  }
+  .card > ul,
+  ul.card {
+    @apply overflow-hidden;
+  }
+  .section-title {
+    @apply text-xl font-bold tracking-[-0.015em];
   }
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-sm text-stone-700;
+    @apply inline-flex items-center gap-1 rounded-full bg-fill px-3 py-1 text-sm text-stone-700;
+  }
+
+  /* Gjennomskinnelig flate (topplinje og fanelinje) */
+  .glass {
+    background: rgb(250 250 252 / 0.8);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass {
+      background: #fafafc;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  .switch {
+    @apply relative h-[1.9375rem] w-[3.1875rem] shrink-0 cursor-pointer appearance-none rounded-full bg-fill-pressed transition-colors duration-200 checked:bg-brand-500;
+  }
+  .switch::before {
+    content: "";
+    @apply absolute top-0.5 left-0.5 h-[1.6875rem] w-[1.6875rem] rounded-full bg-white transition-transform duration-200;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.18);
+  }
+  .switch:checked::before {
+    transform: translateX(1.25rem);
+  }
+
+  .check {
+    @apply h-6 w-6 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-stone-300 bg-center bg-no-repeat;
+  }
+  .check:checked {
+    @apply border-transparent bg-red-600;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
   }
 }
 
@@ -49,4 +155,13 @@ body {
 }
 .pt-safe {
   padding-top: env(safe-area-inset-top);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

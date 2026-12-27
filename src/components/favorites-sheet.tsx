@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -54,7 +55,7 @@ export function FavoriteStar({ on, onToggle, label }: { on: boolean; onToggle: (
       aria-pressed={on}
       aria-label={on ? `Fjern ${label} fra favoritter` : `Legg ${label} til favoritter`}
     >
-      {on ? "★" : "☆"}
+      <Icon name="star" size={22} filled={on} />
     </button>
   );
 }
@@ -91,7 +92,7 @@ export function FavoritesSheet({
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="⭐ Favoritter">
+    <Sheet open={open} onClose={onClose} title="Favoritter">
       <div className="space-y-4">
         {favorites.length ? (
           <ul className="card divide-y divide-stone-100">
@@ -105,8 +106,8 @@ export function FavoritesSheet({
                       <span className="block truncate">{productLabel(p)}</span>
                       <span className="block truncate text-xs text-stone-500">{productSubtitle(p) || "Generell vare"}</span>
                     </span>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-medium ${there ? "bg-brand-50 text-brand-700" : "bg-brand-600 text-white"}`}>
-                      {there ? "✓ I listen" : "+ Legg til"}
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-sm font-medium ${there ? "text-stone-500" : "bg-brand-100 text-brand-700"}`}>
+                      {there ? "I listen" : "Legg til"}
                     </span>
                   </button>
                   <FavoriteStar on onToggle={() => toggle(p, false)} label={productLabel(p)} />
@@ -116,15 +117,15 @@ export function FavoritesSheet({
           </ul>
         ) : (
           <p className="text-sm text-stone-500">
-            Ingen favoritter ennå. Søk etter en vare under, eller trykk ☆ på en vare i handlelisten.
+            Ingen favoritter ennå. Søk etter en vare under, eller trykk på stjernen på en vare i handlelisten.
           </p>
         )}
         {newName !== null ? (
           <ProductForm initialName={newName} onCancel={() => setNewName(null)} onSaved={addFavorite} />
         ) : (
-          <div className="rounded-xl border border-stone-200 bg-white">
+          <div className="card">
             <input
-              className="w-full rounded-xl px-3 py-3 outline-none"
+              className="w-full rounded-[1.375rem] px-4 py-3 outline-none"
               placeholder="Legg til favoritt, f.eks. Tine lettmelk"
               value={q}
               onChange={(e) => setQ(e.target.value)}

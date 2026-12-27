@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState } from "react";
 import { AiPlanPanel, dishPrompt } from "@/components/ai-plan";
 import { isHttpUrl } from "@/lib/link-preview";
@@ -58,18 +59,18 @@ export function RecipeSearch({
     return (
       <button
         type="button"
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-medium text-brand-800 active:bg-brand-100"
+        className="btn-tinted w-full text-sm"
         onClick={() => setOpen(true)}
       >
-        🔎 Finn oppskrift på «{q}»
+        <Icon name="search" size={18} /> Finn oppskrift på «{q}»
       </button>
     );
 
   return (
-    <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50 p-3">
+    <div className="space-y-3 rounded-[1.375rem] bg-brand-50 p-4">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold text-brand-800">🔎 Oppskrift på «{q}»</span>
-        <button type="button" className="text-sm text-stone-500 underline" onClick={() => setOpen(false)}>
+        <span className="text-sm font-semibold text-brand-800">Oppskrift på «{q}»</span>
+        <button type="button" className="min-h-11 text-sm font-medium text-stone-600" onClick={() => setOpen(false)}>
           Lukk
         </button>
       </div>
@@ -77,7 +78,7 @@ export function RecipeSearch({
         <li>
           <p className="mb-2">1. Søk og velg en oppskrift du liker:</p>
           <a
-            className="btn-primary block text-center"
+            className="btn-primary w-full"
             href={searchUrl(q, SITES)}
             target="_blank"
             rel="noreferrer"
@@ -88,7 +89,7 @@ export function RecipeSearch({
             {SITES.map((s) => (
               <a
                 key={s}
-                className="rounded-full border border-brand-200 bg-white px-3 py-1.5 text-xs font-medium text-brand-700 active:bg-brand-100"
+                className="inline-flex min-h-11 items-center rounded-full bg-white px-3 py-1.5 text-xs font-medium text-brand-700 active:bg-brand-100"
                 href={searchUrl(q, [s])}
                 target="_blank"
                 rel="noreferrer"
@@ -101,7 +102,7 @@ export function RecipeSearch({
         <li>
           <p className="mb-2">2. Kopier lenken til oppskriften og kom tilbake hit:</p>
           <button type="button" className="btn-secondary w-full" onClick={paste}>
-            📋 Lim inn lenken og hent ingrediensene
+            <Icon name="clipboard" size={18} /> Lim inn lenken og hent ingrediensene
           </button>
           {msg && <p className="mt-1 text-xs text-red-600">{msg}</p>}
         </li>
@@ -112,7 +113,7 @@ export function RecipeSearch({
           className="btn-ghost w-full text-sm text-brand-700"
           onClick={() => setAskAi((v) => !v)}
         >
-          🤖 Eller la AI-en finne 3 oppskrifter
+          <Icon name="sparkles" size={18} /> Eller la AI-en finne 3 oppskrifter
         </button>
         {askAi && (
           <div className="mt-2">

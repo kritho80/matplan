@@ -1,11 +1,11 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, PrevNext } from "@/components/page-header";
 import { MealSheet } from "@/components/meal-sheet";
 import { Sheet } from "@/components/sheet";
 import { dishEmoji } from "@/lib/dish-categories";
@@ -208,53 +208,39 @@ function WeekPageInner() {
 
   return (
     <>
-      <PageHeader title="Meny" subtitle={family.name} />
-      <Link
-        href="/meny"
-        className="btn-ghost mx-2 mt-1 inline-flex text-sm text-brand-700"
-      >
-        ‹ Alle uker
-      </Link>
-      <div className="flex items-center justify-between px-2 py-3">
-        <button
-          className="btn-ghost text-lg"
-          onClick={() => setMonday(addDays(monday, -7))}
-          aria-label="Forrige uke"
-        >
-          ‹
-        </button>
-        <button
-          className="text-center"
-          onClick={() => setMonday(startOfWeek(new Date()))}
-        >
-          <div className="font-semibold">
-            Uke {isoWeek(monday)}
-            {isThisWeek && (
-              <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-700">
-                denne uken
-              </span>
+      <PageHeader
+        title={`Uke ${isoWeek(monday)}`}
+        subtitle={`${weekRangeLabel(monday)}, ${planned} av ${needed} middager`}
+        back={{ href: "/meny", label: "Alle uker" }}
+        action={
+          <div className="flex items-center gap-1">
+            {!isThisWeek && (
+              <button
+                type="button"
+                className="btn-ghost whitespace-nowrap text-brand-700"
+                onClick={() => setMonday(startOfWeek(new Date()))}
+              >
+                Denne uken
+              </button>
             )}
+            <PrevNext
+              onPrev={() => setMonday(addDays(monday, -7))}
+              onNext={() => setMonday(addDays(monday, 7))}
+              prevLabel="Forrige uke"
+              nextLabel="Neste uke"
+            />
           </div>
-          <div className="text-sm text-stone-500">
-            {weekRangeLabel(monday)} · {planned} av {needed} middager
-          </div>
-        </button>
-        <button
-          className="btn-ghost text-lg"
-          onClick={() => setMonday(addDays(monday, 7))}
-          aria-label="Neste uke"
-        >
-          ›
-        </button>
-      </div>
+        }
+      />
+      <div className="h-3" />
 
       {moving && (
-        <div className="sticky top-0 z-20 mx-4 mb-2 flex items-center justify-between gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm text-white shadow-md">
+        <div className="sticky top-[calc(env(safe-area-inset-top)+3.25rem)] z-20 mx-4 mb-3 flex items-center justify-between gap-2 rounded-full bg-brand-600 py-1.5 pr-1.5 pl-5 text-sm text-white shadow-[0_8px_24px_rgb(0_0_0/0.18)]">
           <span>
             Velg ny dag for <strong>{moving.title}</strong>
           </span>
           <button
-            className="rounded-full bg-white/20 px-3 py-1 font-medium"
+            className="min-h-11 shrink-0 rounded-full bg-white/20 px-4 font-medium"
             onClick={() => setMoving(null)}
           >
             Avbryt
@@ -287,139 +273,133 @@ function WeekPageInner() {
           return (
             <li
               key={day.iso}
-              className={`card relative overflow-hidden ${isToday ? "border-brand-500 ring-1 ring-brand-500" : ""} ${
-                moving
-                  ? day.iso === moving.date
-                    ? "opacity-50"
-                    : "border-dashed border-brand-500"
-                  : ""
+              className={`card relative flex overflow-hidden ${
+                moving ? (day.iso === moving.date ? "opacity-50" : "ring-2 ring-brand-500 ring-inset") : ""
               }`}
             >
               {moving && day.iso !== moving.date && (
                 <button
-                  className="absolute inset-0 z-10 flex items-center justify-end bg-brand-50/40 pr-4 text-sm font-semibold text-brand-700 active:bg-brand-100/60"
+                  className="absolute inset-0 z-10 flex items-center justify-end bg-brand-50/60 pr-4 text-sm font-semibold text-brand-700 active:bg-brand-100/60"
                   onClick={() => moveTo(day.iso, day.meals)}
                   aria-label={`Flytt til ${day.name}`}
                 >
-                  {day.meals.length ? "Bytt hit" : "Flytt hit"}
+                  <span className="rounded-full bg-white px-4 py-2">{day.meals.length ? "Bytt hit" : "Flytt hit"}</span>
                 </button>
               )}
-              <div className="flex items-baseline justify-between px-4 pt-3">
+              {/* Ukedag og dato i egen kolonne, i dag som fylt sirkel (som i Kalender) */}
+              <h2 className="w-16 shrink-0 pt-3.5 text-center" aria-label={`${day.name} ${shortDate(day.date)}${isToday ? ", i dag" : ""}`}>
+                <span className={`block text-xs font-medium ${isToday ? "text-brand-700" : "text-stone-500"}`}>
+                  {day.name.slice(0, 3)}
+                </span>
                 <span
-                  className={`text-sm font-semibold ${past ? "text-stone-400" : "text-stone-700"}`}
+                  className={`mx-auto mt-0.5 flex h-9 w-9 items-center justify-center rounded-full text-xl font-semibold tabular-nums ${
+                    isToday ? "bg-brand-600 text-white" : past ? "text-stone-400" : ""
+                  }`}
                 >
-                  {day.name}{" "}
-                  {day.meals
-                    .map((m) => dishEmoji(m.dish?.category, m.title))
-                    .filter(Boolean)
-                    .map((e, i) => (
-                      <span key={i} className="ml-0.5" aria-hidden>
-                        {e}{" "}
-                      </span>
-                    ))}
-                  {isToday && <span className="text-brand-700">· i dag</span>}
+                  {day.date.getDate()}
                 </span>
-                <span className="flex items-center gap-1 text-xs text-stone-400">
-                  {shortDate(day.date)}
-                </span>
-              </div>
-              {day.meals.map((meal) => (
-                <button
-                  key={meal.id}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left active:bg-stone-50"
-                  onClick={() => setEditing({ date: day.iso, meal })}
-                >
-                  <DishThumb
-                    image={meal.dish?.image_url}
-                    url={meal.recipe_url}
-                    className={`h-12 w-12 ${past ? "opacity-60" : ""}`}
-                  />
-                  <span
-                    className={`min-w-0 flex-1 text-base font-medium ${past ? "text-stone-500" : ""}`}
-                  >
-                    {meal.title}
-                    {meal.recipe_url && !meal.dish_id && (
-                      <span className="block truncate text-xs font-normal text-stone-400">
-                        {hostOf(meal.recipe_url)}
-                      </span>
-                    )}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-stone-500">
-                    <RatingBadge ratings={ratings} k={{ dishId: meal.dish_id, url: meal.recipe_url }} />
-                    {meal.recipe_url && <span title="Har oppskrift">📖</span>}
-                    {meal.shopped_at ? (
-                      <span className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800">
-                        ✓ Handlet
-                      </span>
-                    ) : itemCounts[meal.id] ? (
-                      <span className="chip py-0.5">
-                        {itemCounts[meal.id]} varer
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
-              ))}
-              {day.meals.length > 0 && (
-                <button
-                  className="min-h-11 w-full px-4 py-2 text-left text-sm text-stone-400 active:bg-stone-50"
-                  onClick={() => setEditing({ date: day.iso, meal: null })}
-                >
-                  + Legg til tilbehør eller en rett til
-                </button>
-              )}
-              {day.meals.length === 0 && day.suggestions.length > 0 && (
-                <DaySuggestions
-                  suggestions={day.suggestions}
-                  memberId={me.id}
-                  onChanged={(note) => {
-                    setNotice(note ?? null);
-                    load();
-                    reloadWeek();
-                  }}
-                  onAddOwn={() => setEditing({ date: day.iso, meal: null })}
-                />
-              )}
-              {day.meals.length === 0 && day.suggestions.length === 0 && (
-                <div className="flex items-center">
+              </h2>
+              <div className="min-w-0 flex-1 py-1">
+                {day.meals.map((meal) => (
                   <button
-                    className={`min-h-11 flex-1 px-4 py-3 text-left text-stone-400 active:bg-stone-50 ${day.note?.no_dinner ? "text-sm" : ""}`}
-                    onClick={() => setEditing({ date: day.iso, meal: null })}
+                    key={meal.id}
+                    className="flex w-full items-center gap-3 rounded-2xl py-2.5 pr-4 text-left active:bg-stone-50"
+                    onClick={() => setEditing({ date: day.iso, meal })}
                   >
-                    {day.note?.no_dinner ? "+ Legg til middag likevel" : "+ Legg til middag"}
-                  </button>
-                  {!past && !day.note?.no_dinner && (
-                    <AiPlanButton
-                      prompt={dayPrompt(day.iso, day.note?.note)}
-                      label="✨ Forslag fra AI"
-                      className="mr-2 min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-brand-700 active:bg-brand-50"
+                    <DishThumb
+                      image={meal.dish?.image_url}
+                      url={meal.recipe_url}
+                      className={`h-12 w-12 ${past ? "opacity-60" : ""}`}
+                      fallback={
+                        <span
+                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-stone-50 text-2xl ${past ? "opacity-60" : ""}`}
+                          aria-hidden
+                        >
+                          {dishEmoji(meal.dish?.category, meal.title) ?? "🍽️"}
+                        </span>
+                      }
                     />
-                  )}
-                </div>
-              )}
-              {day.note ? (
-                <button
-                  className="mx-4 mb-3 flex w-[calc(100%-2rem)] items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 active:bg-amber-100"
-                  onClick={() => setNoteDate(day.iso)}
-                  aria-label="Endre kommentar"
-                >
-                  <span aria-hidden>📝</span>
-                  <span className="min-w-0 flex-1">
-                    {day.note.note || "Trenger ikke middag"}
-                    {day.note.no_dinner && day.note.note && (
-                      <span className="block text-xs text-amber-700">Trenger ikke middag</span>
-                    )}
-                  </span>
-                </button>
-              ) : (
-                !moving && (
-                  <button
-                    className="flex min-h-11 w-full items-center gap-2 border-t border-stone-100 px-4 py-2 text-left text-sm text-stone-400 active:bg-stone-50"
-                    onClick={() => setNoteDate(day.iso)}
-                  >
-                    <span aria-hidden>📝</span> Legg til kommentar
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-[1.0625rem] leading-snug font-semibold ${past ? "text-stone-500" : ""}`}>
+                        {meal.title}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-x-2 text-sm text-stone-500 empty:hidden">
+                        <RatingBadge ratings={ratings} k={{ dishId: meal.dish_id, url: meal.recipe_url }} />
+                        {meal.shopped_at ? (
+                          <span className="inline-flex items-center gap-1 text-brand-700">
+                            <Icon name="check" size={14} /> Handlet
+                          </span>
+                        ) : itemCounts[meal.id] ? (
+                          <span>{itemCounts[meal.id]} varer</span>
+                        ) : null}
+                        {meal.recipe_url && <span className="min-w-0 truncate">{hostOf(meal.recipe_url)}</span>}
+                      </span>
+                    </span>
+                    <Icon name="right" size={18} className="text-stone-300" />
                   </button>
-                )
-              )}
+                ))}
+                {day.meals.length === 0 && day.suggestions.length > 0 && (
+                  <DaySuggestions
+                    suggestions={day.suggestions}
+                    memberId={me.id}
+                    onChanged={(note) => {
+                      setNotice(note ?? null);
+                      load();
+                      reloadWeek();
+                    }}
+                    onAddOwn={() => setEditing({ date: day.iso, meal: null })}
+                  />
+                )}
+                {day.meals.length === 0 && day.suggestions.length === 0 && (
+                  <div className="flex min-h-14 items-center pr-2">
+                    <button
+                      className={`min-h-11 flex-1 text-left ${day.note?.no_dinner ? "text-sm text-stone-500" : "text-[1.0625rem] font-medium text-brand-700"} active:opacity-60`}
+                      onClick={() => setEditing({ date: day.iso, meal: null })}
+                    >
+                      {day.note?.no_dinner ? "Legg til middag likevel" : "Legg til middag"}
+                    </button>
+                    {!past && !day.note?.no_dinner && (
+                      <AiPlanButton prompt={dayPrompt(day.iso, day.note?.note)} label="Forslag" className="btn-ghost shrink-0 text-brand-700" />
+                    )}
+                  </div>
+                )}
+                {day.note && (
+                  <button
+                    className="mt-1 mr-3 mb-2 flex w-[calc(100%-0.75rem)] items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-left text-sm text-amber-900 active:bg-amber-100"
+                    onClick={() => setNoteDate(day.iso)}
+                    aria-label="Endre kommentar"
+                  >
+                    <Icon name="note" size={18} />
+                    <span className="min-w-0 flex-1">
+                      {day.note.note || "Trenger ikke middag"}
+                      {day.note.no_dinner && day.note.note && (
+                        <span className="block text-xs text-amber-800">Trenger ikke middag</span>
+                      )}
+                    </span>
+                  </button>
+                )}
+                {!moving && (day.meals.length > 0 || !day.note) && (
+                  <div className="flex gap-5 text-sm text-stone-500">
+                    {day.meals.length > 0 && (
+                      <button
+                        className="flex min-h-11 items-center gap-1.5 active:opacity-60"
+                        onClick={() => setEditing({ date: day.iso, meal: null })}
+                        aria-label="Legg til tilbehør eller en rett til"
+                      >
+                        <Icon name="plus" size={16} /> Tilbehør
+                      </button>
+                    )}
+                    {!day.note && (
+                      <button
+                        className="flex min-h-11 items-center gap-1.5 active:opacity-60"
+                        onClick={() => setNoteDate(day.iso)}
+                      >
+                        <Icon name="note" size={16} /> Legg til kommentar
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </li>
           );
         })}

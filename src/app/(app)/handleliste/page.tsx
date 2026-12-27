@@ -1,5 +1,7 @@
 "use client";
 
+import { Icon } from "@/components/icon";
+import { Segmented } from "@/components/segmented";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -606,11 +608,11 @@ export default function ShoppingListPage() {
           aria-label="Legg til vare eller søk etter produkt"
         />
         <button
-          className="btn-primary px-5"
+          className="btn-primary h-12 w-12 shrink-0 px-0"
           disabled={!text.trim()}
           aria-label="Legg til"
         >
-          +
+          <Icon name="plus" size={22} />
         </button>
       </form>
 
@@ -652,10 +654,10 @@ export default function ShoppingListPage() {
 
       <div className="mx-4 mt-3 grid grid-cols-2 gap-2">
         <button type="button" className="btn-secondary w-full" onClick={() => setFavoritesOpen(true)}>
-          ⭐ Favoritter
+          <Icon name="star" size={18} /> Favoritter
         </button>
         <button type="button" className="btn-secondary w-full" onClick={() => setListsOpen(true)}>
-          📋 Faste lister
+          <Icon name="list" size={18} /> Faste lister
         </button>
       </div>
       <div className="mx-4 mt-2 empty:hidden">
@@ -686,42 +688,37 @@ export default function ShoppingListPage() {
         onAdd={(p) => addProduct(p, "1")}
       />
 
-      <div className="mx-4 mt-3 grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-        {(["all", "store", "meal"] as const).map((g) => (
-          <button
-            key={g}
-            className={`rounded-lg py-2 ${grouping === g ? "bg-white shadow-sm" : "text-stone-600"}`}
-            onClick={() => setGrouping(g)}
-          >
-            {g === "all"
-              ? "Alle varer"
-              : g === "store"
-                ? "I butikken"
-                : "Per middag"}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        className="mx-4 mt-3"
+        options={[
+          ["all", "Alle varer"],
+          ["store", "I butikken"],
+          ["meal", "Per middag"],
+        ]}
+        value={grouping}
+        onChange={setGrouping}
+      />
 
-      <div className="space-y-4 px-4 pt-4">
+      <div className="space-y-6 px-4 pt-5">
         {groups.map((g) => (
           <section key={g.key}>
             {g.title &&
               (grouping === "meal" && g.key !== "none" ? (
                 <div className="mb-1 flex items-center justify-between gap-2 px-1">
-                  <h2 className="min-w-0 text-sm font-semibold text-stone-500">
+                  <h2 className="min-w-0 text-[1.0625rem] leading-snug font-semibold">
                     {g.title}
                   </h2>
                   <button
                     type="button"
-                    className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-sky-800 active:bg-sky-50"
+                    className="btn-ghost shrink-0 text-brand-700"
                     onClick={() => markMealShopped(g.key)}
                     title="Middagen er handlet – varene tas ut av listen"
                   >
-                    ✓ Handlet
+                    <Icon name="check" size={16} /> Handlet
                   </button>
                 </div>
               ) : (
-                <h2 className="mb-1 px-1 text-sm font-semibold text-stone-500">
+                <h2 className="mb-1.5 px-1 text-[1.0625rem] font-semibold">
                   {g.title}
                 </h2>
               ))}
@@ -776,10 +773,12 @@ export default function ShoppingListPage() {
           <section>
             <div className="mb-1 flex items-center justify-between px-1">
               <button
-                className="text-sm font-semibold text-stone-500"
+                className="flex min-h-11 items-center gap-1.5 text-[1.0625rem] font-semibold"
+                aria-expanded={showDone}
                 onClick={() => setShowDone(!showDone)}
               >
-                {showDone ? "▾" : "▸"} Har / handlet ({done.length})
+                Har eller handlet <span className="font-normal text-stone-500">{done.length}</span>
+                <Icon name="down" size={16} className={`text-stone-400 transition-transform duration-300 ease-ios ${showDone ? "" : "-rotate-90"}`} />
               </button>
               <button
                 className="btn-ghost py-1 text-red-600"
@@ -849,7 +848,7 @@ export default function ShoppingListPage() {
               className="btn-ghost min-h-11 px-4 text-red-600"
               onClick={clearAll}
             >
-              🗑 Tøm hele handlelisten
+              <Icon name="trash" size={18} /> Tøm hele handlelisten
             </button>
           </div>
         )}
@@ -1063,7 +1062,7 @@ function ItemRow({
   const showQuantityText = !summary && item.quantity && !counted;
   const packs = counted ? null : (summary?.count ?? null);
   return (
-    <li className="flex items-center gap-2 px-3 py-2.5">
+    <li className="flex items-center gap-2 py-2.5 pr-3 pl-3">
       <div
         role="button"
         tabIndex={0}
@@ -1077,6 +1076,14 @@ function ItemRow({
           }
         }}
       >
+        <span
+          aria-hidden
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+            isDone ? "bg-brand-600 text-white" : "border-[1.5px] border-stone-300"
+          }`}
+        >
+          {isDone && <Icon name="check" size={14} />}
+        </span>
         <span className={`shrink-0 ${isDone ? "opacity-40" : ""}`}>
           {/* Varer uten kobling til registeret får ikon ut fra navnet («Potet» → 🥔) */}
           <ProductThumb product={product ?? { name: item.name, category: item.category, image_url: null }} size={36} />
@@ -1107,7 +1114,7 @@ function ItemRow({
           </div>
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
             {basis && (
-              <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800 uppercase">
+              <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800">
                 Basis
               </span>
             )}
@@ -1126,13 +1133,13 @@ function ItemRow({
                 aria-pressed={favorite}
                 aria-label={favorite ? `Fjern ${item.name} fra favoritter` : `Legg ${item.name} til favoritter`}
               >
-                {favorite ? "★" : "☆"}
+                <Icon name="star" size={16} filled={favorite} />
               </button>
             )}
             {onBrand && (
               <button
                 type="button"
-                className="-my-1 rounded-full border border-stone-200 px-2 py-1 font-medium text-brand-700 active:bg-stone-50"
+                className="-my-1 rounded-full bg-fill px-2.5 py-1 font-medium text-stone-700 active:bg-fill-pressed"
                 onClick={(e) => {
                   e.stopPropagation();
                   onBrand();
@@ -1152,7 +1159,7 @@ function ItemRow({
                     key={`${idx}-${m.label}`}
                     className="flex w-full gap-1 text-stone-500"
                   >
-                    <span className="min-w-0 flex-1">🍽 {m.label}</span>
+                    <span className="min-w-0 flex-1">{m.label}</span>
                     {m.amount && (
                       <span className="shrink-0 tabular-nums">{m.amount}</span>
                     )}
@@ -1160,9 +1167,9 @@ function ItemRow({
                 ))}
               </>
             ) : summary?.note ? (
-              <span className="w-full text-stone-500">🍽 {summary.note}</span>
+              <span className="w-full text-stone-500">{summary.note}</span>
             ) : (
-              meal && <span>🍽 {shortMeal(meal)}</span>
+              meal && <span>{shortMeal(meal)}</span>
             )}
             {isDone && checkedBy && (
               <span>
@@ -1183,30 +1190,30 @@ function ItemRow({
         </div>
       </div>
       {counted && onCount && (
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center rounded-full bg-fill">
           {counted.canDecrease && (
             <button
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-lg leading-none text-stone-600 active:bg-stone-100"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-stone-700 active:bg-fill-pressed"
               onClick={() => onCount(-1)}
               aria-label={`Ett mindre ${item.name}`}
             >
-              −
+              <Icon name="minus" size={16} />
             </button>
           )}
           {counted.count >= 1 && (
             <span
-              className="min-w-7 text-center text-sm font-semibold tabular-nums"
+              className="min-w-5 text-center first:pl-3 text-sm font-semibold tabular-nums"
               aria-label="Antall"
             >
               {formatCount(counted.count, counted.unit)}
             </span>
           )}
           <button
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-lg leading-none text-stone-600 active:bg-stone-100"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-stone-700 active:bg-fill-pressed"
             onClick={() => onCount(1)}
             aria-label={`Ett til ${item.name}`}
           >
-            +
+            <Icon name="plus" size={16} />
           </button>
         </div>
       )}
@@ -1216,7 +1223,7 @@ function ItemRow({
           onClick={onRemove}
           aria-label={`Fjern ${item.name}`}
         >
-          ✕
+          <Icon name="close" size={16} />
         </button>
       )}
     </li>

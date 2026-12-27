@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -92,7 +93,7 @@ export function OdaSend({ lines, ready }: { lines: OdaSendLine[]; ready: boolean
           setOpen(true);
         }}
       >
-        🛒 Send til Oda
+        <Icon name="cart" size={18} /> Send til Oda
       </button>
       <Sheet open={open} onClose={() => !busy && setOpen(false)} title="Send til Oda">
         {busy ? (
@@ -117,7 +118,7 @@ export function OdaSend({ lines, ready }: { lines: OdaSendLine[]; ready: boolean
               </div>
             )}
             {result.added.length > 0 && (
-              <ul className="divide-y divide-stone-100 text-sm">
+              <ul className="card divide-y divide-stone-100 px-4 text-sm">
                 {result.added.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 py-2">
                     {a.thumbnail ? (

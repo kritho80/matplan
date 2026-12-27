@@ -32,7 +32,7 @@ export function GenericPicker({
 
   if (value)
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2">
+      <div className="flex items-center gap-2 card px-3 py-2">
         <span className="min-w-0 flex-1 truncate">{value.name}</span>
         <button
           type="button"
@@ -47,7 +47,7 @@ export function GenericPicker({
       </div>
     );
   return (
-    <div className="rounded-lg border border-stone-200 bg-white">
+    <div className="card">
       <input
         className="w-full rounded-lg px-3 py-2.5 outline-none"
         placeholder="Søk, f.eks. lettmelk"

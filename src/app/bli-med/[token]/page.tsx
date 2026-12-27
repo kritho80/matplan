@@ -64,7 +64,7 @@ function JoinPageInner() {
       {invite && !invite.valid && <p className="text-center">Invitasjonen har utløpt. Be om en ny lenke.</p>}
       {invite && invite.valid && !invite.already_member && (
         <>
-          <h1 className="text-2xl font-bold">Bli med i {invite.family_name}</h1>
+          <h1 className="text-[2.125rem] leading-[1.2] font-bold tracking-[-0.022em]">Bli med i {invite.family_name}</h1>
           <p className="mt-1 mb-6 text-stone-500">Du får tilgang til menyen og handlelisten til familien.</p>
           <form onSubmit={join} className="space-y-4">
             {unclaimed.length > 0 && (

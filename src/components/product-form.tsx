@@ -95,7 +95,7 @@ export function ProductForm({
 
   // Ikke et <form>: skjemaet ligger inne i rett-skjemaet, og nestede skjemaer er ikke lov.
   return (
-    <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3">
+    <div className="space-y-3 rounded-[1.375rem] bg-brand-50/40 p-3">
       <p className="text-sm font-semibold">{product ? "Endre produkt" : "Nytt produkt i fellesregisteret"}</p>
       <div>
         <label className="label" htmlFor="pname">
@@ -161,8 +161,8 @@ export function ProductForm({
               key={a}
               type="button"
               onClick={() => toggleAllergen(a)}
-              className={`rounded-full border px-3 py-1.5 text-sm ${
-                allergens.includes(a) ? "border-amber-500 bg-amber-50 text-amber-800" : "border-stone-200 text-stone-500"
+              className={`min-h-11 rounded-full px-3.5 text-sm ${
+                allergens.includes(a) ? "bg-amber-100 font-medium text-amber-900" : "bg-fill text-stone-700"
               }`}
             >
               {a}

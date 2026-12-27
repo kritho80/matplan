@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -11,9 +12,9 @@ export default function PrivacyPage() {
   return (
     <main className="pt-safe pb-safe mx-auto w-full max-w-2xl px-5 py-8 text-stone-800">
       <Link href="/" className="text-sm text-brand-700">
-        ← Til Matplan
+        <Icon name="left" size={20} /> Til Matplan
       </Link>
-      <h1 className="mt-4 text-2xl font-bold">Personvernerklæring for Matplan</h1>
+      <h1 className="mt-4 text-[2.125rem] leading-[1.2] font-bold tracking-[-0.022em]">Personvernerklæring for Matplan</h1>
       <p className="mt-1 text-sm text-stone-500">Sist oppdatert {UPDATED}</p>
 
       <div className="mt-6 space-y-6 leading-relaxed [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_ul]:space-y-1">

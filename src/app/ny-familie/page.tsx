@@ -29,7 +29,7 @@ export default function NewFamilyPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-6 py-12">
-      <h1 className="text-2xl font-bold">Opprett familien</h1>
+      <h1 className="text-[2.125rem] leading-[1.2] font-bold tracking-[-0.022em]">Opprett familien</h1>
       <p className="mt-1 mb-6 text-stone-500">
         Du blir administrator og kan invitere resten av familien etterpå. Har du fått en invitasjon, åpner du lenken du fikk i stedet.
       </p>

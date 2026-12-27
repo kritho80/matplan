@@ -1,5 +1,7 @@
 "use client";
 
+import { Icon } from "@/components/icon";
+import { Segmented } from "@/components/segmented";
 import { RecipeLinkCard } from "@/components/recipe-link-card";
 import { StarRating } from "@/components/star-rating";
 import { hostOf, isHttpUrl } from "@/lib/link-preview";
@@ -100,13 +102,13 @@ function SharedDishView({
       <StarRating k={{ dishId: dish.id, url: dish.url }} />
       <div className="flex flex-wrap gap-2 text-sm">
         <span className="chip">{DISH_KIND_LABEL[dish.kind]}</span>
-        <span className="chip">🌍 Fellesbanken</span>
+        <span className="chip">Fellesbanken</span>
         {dish.servings && <span className="chip">{dish.servings} porsjoner</span>}
-        {dish.minutes && <span className="chip">⏱ {dish.minutes} min</span>}
+        {dish.minutes && <span className="chip">{dish.minutes} min</span>}
         {dish.times_used > 0 && <span className="chip">Brukt {dish.times_used} ganger</span>}
       </div>
       {ingr.length > 0 && (
-        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 text-sm">
+        <ul className="divide-y divide-stone-100 card text-sm">
           {ingr.map((i) => (
             <li key={i.id} className="flex items-center gap-2 px-3 py-2">
               {i.product && <ProductThumb product={i.product} size={28} />}
@@ -241,23 +243,19 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
           <StarRating k={{ dishId: dish.id, url: dish.url }} />
           {dish.url && (
             <a href={dish.url} target="_blank" rel="noreferrer" className="btn-secondary w-full text-sm">
-              Åpne oppskrift på {hostOf(dish.url)} ↗
+              Åpne oppskrift på {hostOf(dish.url)} <Icon name="external" size={16} />
             </a>
           )}
         </div>
       )}
-      {!linkOnly && <div className="grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-        {(["recipe", "ready_meal"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            className={`rounded-lg py-2 ${kind === k ? "bg-white shadow-sm" : "text-stone-600"}`}
-            onClick={() => setKind(k)}
-          >
-            {DISH_KIND_LABEL[k]}
-          </button>
-        ))}
-      </div>}
+      {!linkOnly && <Segmented
+          options={[
+              ["recipe", DISH_KIND_LABEL.recipe],
+              ["ready_meal", DISH_KIND_LABEL.ready_meal],
+            ]}
+          value={kind}
+          onChange={setKind}
+        />}
       <div>
         <label className="label" htmlFor="dname">
           Navn
@@ -280,7 +278,7 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
           <input id="durl" className="input" type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
           <RecipeImportButton
             url={url}
-            label="⭐ Hent navnet og lagre som favoritt"
+            label="Hent navnet og lagre som favoritt"
             doneText={(r) => `«${r.name}» fra ${r.source} lagres som favoritt (bare navn og lenke).`}
             onImported={async (r) => {
               setKind("recipe");
@@ -307,8 +305,8 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
         </div>}
       </div>
       {linkOnly && (
-        <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
-          <p className="font-medium text-amber-900">🔗 Rett fra lenke</p>
+        <div className="space-y-2 rounded-[1.375rem] bg-amber-50 p-3 text-sm">
+          <p className="font-medium text-amber-900">Rett fra lenke</p>
           <p className="text-amber-900/80">
             Vi lagrer bare navnet, lenken, kategorien og stjernene deres – ikke oppskriften. Ingrediensene hentes fra
             siden hver gang dere bruker retten på en dag.
@@ -345,8 +343,8 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
                 key={c.id}
                 type="button"
                 aria-pressed={on}
-                className={`rounded-full border px-3 py-1.5 text-sm ${
-                  on ? (category ? "border-brand-600 bg-brand-600 text-white" : "border-brand-500 bg-brand-50 text-brand-800") : "border-stone-200 text-stone-700"
+                className={`min-h-11 rounded-full px-3.5 text-sm ${
+                  on ? (category ? "bg-brand-600 font-medium text-white" : "bg-brand-100 font-medium text-brand-800") : "bg-fill text-stone-800"
                 }`}
                 onClick={() => setCategory(category === c.id ? null : c.id)}
               >
@@ -376,15 +374,15 @@ function DishForm({ dish, onSaved }: { dish: Dish | null; onSaved: (d: { id: str
         </label>
         <textarea id="dnotes" className="input min-h-16" placeholder="Valgfritt, f.eks. tilberedning" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
-      <label className="flex items-start gap-3 rounded-xl border border-stone-200 p-3">
+      <label className="flex items-center gap-4 card p-4">
         <input
           type="checkbox"
-          className="mt-0.5 h-5 w-5 accent-brand-600"
+          className="switch order-last ml-auto"
           checked={visibility === "global"}
           onChange={(e) => setVisibility(e.target.checked ? "global" : "private")}
         />
         <span className="text-sm">
-          <span className="block font-medium">🌍 Del i fellesbanken</span>
+          <span className="block font-medium">Del i fellesbanken</span>
           <span className="block text-stone-500">
             Alle som bruker Matplan kan finne og bruke retten. Bare familien din kan endre den. Skriv ikke noe privat i notatet.
           </span>

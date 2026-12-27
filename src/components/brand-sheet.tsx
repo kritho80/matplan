@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useEffect, useState } from "react";
 import { Sheet } from "@/components/sheet";
 import { ProductForm } from "@/components/product-form";
@@ -150,7 +151,7 @@ export function BrandSheet({
                             )}
                           </span>
                         </span>
-                        {selected && <span className="text-brand-700">✓</span>}
+                        {selected && <Icon name="check" className="text-brand-700" />}
                       </button>
                       {!isGeneric && (
                         <FavoriteStar on={isFavorite(p.id)} onToggle={() => toggle(p, !isFavorite(p.id))} label={productLabel(p)} />
@@ -162,7 +163,7 @@ export function BrandSheet({
               </ul>
               {!alwaysRemember && (
               <label className="flex min-h-11 items-center gap-3 text-sm">
-                <input type="checkbox" className="h-5 w-5" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                <input type="checkbox" className="switch order-last ml-auto" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                 Husk valget for familien (også i oppskrifter som legges i handlelisten)
               </label>
               )}
@@ -211,7 +212,7 @@ export function BrandSheet({
                 </div>
               )}
               <button type="button" className="btn-secondary w-full" onClick={() => setAdding(true)}>
-                + Legg inn ny merkevare av {generic.name.toLowerCase()}
+                <Icon name="plus" size={18} /> Legg inn ny merkevare av {generic.name.toLowerCase()}
               </button>
             </>
           )}

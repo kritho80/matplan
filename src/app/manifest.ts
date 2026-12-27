@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Familiens middagsplan og felles handleliste",
     start_url: "/",
     display: "standalone",
-    background_color: "#fafaf9",
-    theme_color: "#16a34a",
+    background_color: "#f2f2f7",
+    theme_color: "#f2f2f7",
     lang: "nb",
     icons: [
       { src: "/icons/192", sizes: "192x192", type: "image/png" },

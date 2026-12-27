@@ -61,6 +61,12 @@ Familiens middagsplanlegger (Devsmia). Eier: Thomas. All tekst i appen og kommun
 - Design for 375 px bredde først. Store trykkflater (min. 44 px), bunnmeny, bunnark (`Sheet`) i stedet for modaler.
 - Respekter safe-area (`pt-safe`, `pb-safe`).
 
+## Utseende (Thomas 2026-12-27: «litt mer Apple-look»)
+- iOS-stil: grå systembakgrunn, hvite `.card`-grupper uten ramme, runde knapper, systemfonten (San Francisco på Apple, Geist ellers). Fargene settes i `@theme` i `globals.css`; `stone-*` er overstyrt til Apples gråtoner og `brand-600` er grønnfargen.
+- Én `.btn-primary` per visning. Nest viktigst er `.btn-tinted`, ellers `.btn-secondary`/`.btn-ghost`. Av/på-valg er `<input type="checkbox" className="switch">`, flervalg er `.check`.
+- `PageHeader` har stor tittel som krymper til en topplinje (`back` for tilbakelenke, `PrevNext` for uker). `Segmented` brukes for alle segmentvelgere.
+- Ikoner i knapper og lenker kommer fra `src/components/icon.tsx`. Emoji brukes bare for mat, varer og familiens egne lister.
+
 ## Veikart
 1. v1 (nå): familie, invitasjon, meny med manuell middag, felles handleliste.
 2. AI-agent som foreslår ukesplan ut fra allergier/preferanser og antall dager.

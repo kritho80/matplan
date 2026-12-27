@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { hostOf, useLinkPreview } from "@/lib/link-preview";
 
 /**
@@ -9,11 +10,11 @@ import { hostOf, useLinkPreview } from "@/lib/link-preview";
 export function RecipeLinkCard({ url, image }: { url: string; image?: string | null }) {
   const preview = useLinkPreview(url);
   const src = image || preview?.image;
-  const meta = [preview?.source ?? hostOf(url), preview?.minutes && `⏱ ${preview.minutes} min`]
+  const meta = [preview?.source ?? hostOf(url), preview?.minutes && `${preview.minutes} min`]
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+    <div className="overflow-hidden card">
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" className="aspect-[16/9] w-full bg-stone-100 object-cover" referrerPolicy="no-referrer" />
@@ -28,7 +29,7 @@ export function RecipeLinkCard({ url, image }: { url: string; image?: string | n
           <p className="truncate text-sm text-stone-500">Kilde: {meta}</p>
         </div>
         <a href={url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 shrink-0 text-sm">
-          Åpne oppskrift ↗
+          Åpne oppskrift <Icon name="external" size={16} />
         </a>
       </div>
     </div>
@@ -55,7 +56,7 @@ export function DishThumb({
     <img
       src={src}
       alt=""
-      className={`${className} shrink-0 rounded-lg bg-stone-100 object-cover`}
+      className={`${className} shrink-0 rounded-xl bg-stone-100 object-cover`}
       loading="lazy"
       referrerPolicy="no-referrer"
     />

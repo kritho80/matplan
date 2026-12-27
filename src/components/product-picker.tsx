@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useEffect, useRef, useState } from "react";
 import {
   categoryLabel,
@@ -142,7 +143,7 @@ export function ProductSuggestions({
         {!hideNewProduct && (
           <li>
             <button type="button" className="w-full px-3 py-3 text-left text-sm font-medium text-brand-700" onClick={() => onNewProduct(term)}>
-              + Legg til «{term}» som nytt produkt
+              Legg til «{term}» som nytt produkt
             </button>
           </li>
         )}
@@ -172,9 +173,9 @@ export function ProductPicker({
 }) {
   const [q, setQ] = useState("");
   return (
-    <div className="rounded-xl border border-brand-300 bg-white">
+    <div className="card">
       <div className="flex items-center gap-2 border-b border-stone-100 px-3">
-        <span aria-hidden>🔎</span>
+        <Icon name="search" size={18} className="text-stone-400" />
         <input
           className="min-w-0 flex-1 py-3 outline-none"
           autoFocus
@@ -190,7 +191,7 @@ export function ProductPicker({
           }}
           aria-label="Søk etter produkt"
         />
-        <button type="button" className="px-1 py-2 text-sm text-stone-500" onClick={onClose}>
+        <button type="button" className="px-1 py-2 text-sm font-medium text-brand-700" onClick={onClose}>
           Avbryt
         </button>
       </div>

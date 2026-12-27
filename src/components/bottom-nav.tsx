@@ -13,16 +13,17 @@ const TABS = [
 export function BottomNav() {
   const pathname = usePathname();
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur">
-      <ul className="mx-auto flex max-w-lg">
+    <nav className="pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,calc(env(safe-area-inset-bottom)-0.625rem))] z-20 px-4">
+      <ul className="glass pointer-events-auto mx-auto flex max-w-md rounded-full p-1 shadow-[0_0_0_0.5px_rgb(0_0_0/0.08),0_8px_28px_rgb(0_0_0/0.14)]">
         {TABS.map(({ href, label, icon: Icon }) => {
           const active = pathname.startsWith(href);
           return (
             <li key={href} className="flex-1">
               <Link
                 href={href}
-                className={`flex flex-col items-center gap-0.5 py-2 text-xs font-medium ${
-                  active ? "text-brand-700" : "text-stone-500"
+                aria-current={active ? "page" : undefined}
+                className={`flex flex-col items-center gap-0.5 rounded-full py-1.5 text-[11px] font-semibold ${
+                  active ? "bg-fill text-brand-700" : "text-stone-700"
                 }`}
               >
                 <Icon active={active} />

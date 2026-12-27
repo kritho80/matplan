@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState } from "react";
 import { parseItemLine } from "@/lib/items";
 import type { IngredientDraft } from "@/lib/dishes";
@@ -14,7 +15,7 @@ import { useAllergyCheck } from "@/components/allergy-name";
 
 /**
  * Ingredienslinjer for en rett. Hver linje kan knyttes til et produkt i det felles produktregisteret.
- * «+ Legg til ingrediens» søker i registeret (og Kassalapp når det er satt opp) mens du skriver.
+ * «Legg til ingrediens» søker i registeret (og Kassalapp når det er satt opp) mens du skriver.
  */
 export function IngredientEditor({
   value,
@@ -98,7 +99,7 @@ export function IngredientEditor({
   return (
     <div className="space-y-2">
       {value.length > 0 && (
-        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+        <ul className="divide-y divide-stone-100 card">
           {value.map((row, i) =>
             editing === i && row.product ? (
               <li key={i} className="p-2">
@@ -158,7 +159,7 @@ export function IngredientEditor({
                       <div className={`flex min-w-0 items-center gap-1.5 ${row.product ? "" : "px-1"}`}>
                         {isBasis?.(row) && (
                           <span
-                            className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-amber-800 uppercase"
+                            className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-amber-800"
                             title="Basisvare – står på husstandens basisliste"
                           >
                             Basis
@@ -172,7 +173,7 @@ export function IngredientEditor({
                           >
                             {[
                               productSubtitle(row.product),
-                              row.product.allergens.length ? `⚠️ ${row.product.allergens.join(", ")}` : null,
+                              row.product.allergens.length ? `Allergener: ${row.product.allergens.join(", ")}` : null,
                             ]
                               .filter(Boolean)
                               .join(" · ") || "Produkt"}
@@ -182,7 +183,7 @@ export function IngredientEditor({
                     )}
                   </div>
                   <input
-                    className="w-16 shrink-0 rounded-lg border border-stone-200 px-1.5 py-1.5 text-center text-sm text-stone-700 outline-none focus:border-brand-500"
+                    className="w-16 shrink-0 rounded-lg bg-fill px-1.5 py-2 text-center text-sm text-stone-700 outline-none focus:ring-2 focus:ring-brand-500"
                     placeholder={row.product ? "Antall" : "Mengde"}
                     value={row.quantity ?? ""}
                     onChange={(e) => update(i, { quantity: e.target.value })}
@@ -191,15 +192,15 @@ export function IngredientEditor({
                   <button
                     type="button"
                     onClick={() => update(i, { pantry: !row.pantry })}
-                    className={`w-14 shrink-0 rounded-full border py-1 text-center text-xs font-medium whitespace-nowrap ${
+                    className={`w-14 shrink-0 rounded-full py-2 text-center text-xs font-medium whitespace-nowrap ${
                       row.pantry
-                        ? "border-sky-500 bg-sky-500 text-white"
-                        : "border-stone-200 text-stone-400"
+                        ? "bg-brand-600 text-white"
+                        : "bg-fill text-stone-600"
                     }`}
                     title="Har allerede – legges på handlelisten som «Har»"
                     aria-pressed={row.pantry}
                   >
-                    {row.pantry ? "✓ Har" : "Har"}
+                    {row.pantry ? "Har" : "Har"}
                   </button>
                   <button
                     type="button"
@@ -207,7 +208,7 @@ export function IngredientEditor({
                     onClick={() => onChange(value.filter((_, idx) => idx !== i))}
                     aria-label={`Fjern ${row.name}`}
                   >
-                    ✕
+                    <Icon name="close" size={16} />
                   </button>
                 </div>
                 {spellingOptions(row).length > 0 && focused !== i && (
@@ -246,7 +247,7 @@ export function IngredientEditor({
             className="btn-secondary flex-1 py-2.5 text-sm"
             onClick={() => setPicking(true)}
           >
-            + Legg til ingrediens
+            <Icon name="plus" size={18} /> Legg til ingrediens
           </button>
           <button
             type="button"
