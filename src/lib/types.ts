@@ -193,6 +193,22 @@ export type MealSuggestion = {
   created_at: string;
 };
 
+/** Forslag fra AI for en hel uke. Familien velger dag selv på /meny/[uke]/planlegg. */
+export type WeekSuggestion = {
+  id: string;
+  family_id: string;
+  week_start: string;
+  title: string;
+  recipe_url: string | null;
+  source: string | null;
+  reason: string | null;
+  dish_id: string | null;
+  /** Dagen forslaget passer best, bare et tips */
+  suggested_date: string | null;
+  position: number;
+  created_at: string;
+};
+
 /** Stjerner (1–5) fra et familiemedlem på en rett i banken (dish_id) eller en oppskriftslenke (recipe_url). */
 export type DishRating = {
   id: string;

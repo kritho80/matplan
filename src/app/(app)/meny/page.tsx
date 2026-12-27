@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader, PrevNext } from "@/components/page-header";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
-import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
+import { Icon } from "@/components/icon";
 import { computeWeek, type WeekMeal } from "@/lib/week-sync";
+import { weekNeeds } from "@/lib/week-plan";
 import { dishEmoji } from "@/lib/dish-categories";
 import { getSupabase } from "@/lib/supabase/client";
 import type { DayNote } from "@/lib/types";
@@ -138,6 +139,7 @@ export default function WeeksPage() {
                 : offset === -1
                   ? "Forrige uke"
                   : null;
+          const open = weekNeeds(monday, days.flatMap((d) => d.meals), notes, today).open.length;
           const past = toISO(addDays(monday, 6)) < today;
           return (
             <section key={iso} className="w-[85%] shrink-0 snap-center">
@@ -202,9 +204,11 @@ export default function WeeksPage() {
                   />
                 </div>
               )}
-              {!past && planned < needed && (
+              {data && open > 0 && (
                 <div className="mt-3">
-                  <AiPlanButton prompt={weekPrompt(monday, planned)} />
+                  <Link href={`/meny/${iso}/planlegg`} className="btn-tinted flex w-full">
+                    <Icon name="sparkles" size={18} /> Planlegg med AI
+                  </Link>
                 </div>
               )}
             </section>

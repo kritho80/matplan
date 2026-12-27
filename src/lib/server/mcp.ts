@@ -14,7 +14,8 @@ import { loadRegistry, registryCategory } from "@/lib/registry";
 import { isStaple } from "@/lib/staples";
 import { fetchRecipe } from "@/lib/server/recipe-page";
 import { computeWeek, loadProductPrefs, loadWeekData, shoppingProduct, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
-import type { Dish, DishRating, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
+import type { DayNote, Dish, DishRating, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
+import { EXTRA_SUGGESTIONS, weekNeeds } from "@/lib/week-plan";
 import { loadRatings, setRating, summarize } from "@/lib/ratings";
 
 /**
@@ -64,6 +65,12 @@ Planlegge middager:
    For en oppskrift fra nettet holder det å sende recipe_url uten ingredients – da hentes ingrediensene fra siden. Retter i rettebanken merket favorite_link_only har ingen lagrede ingredienser; de hentes også fra lenken.
 6. Spør om uken skal legges i handlelisten, og bruk add_week_to_shopping_list.
 
+Forslag til en hel uke («foreslå middager for uke 12», «lagre som ukesforslag»):
+- week_planning i konteksten viser hvilke dager som trenger middag (days_needing_dinner), hvilke som ikke gjør det (no_dinner_days, f.eks. borte) og hvor mange forslag som trengs (suggestions_wanted = dagene + 3 ekstra). Er uken ikke med, hent konteksten på nytt med from og to.
+- Lagre forslagene med suggest_week_dinners med en gang, uten å spørre først: brukeren velger selv hvilken dag hver rett skal på i appen. Ikke bruk save_week_plan da.
+- Sett suggested_date bare når en rett passer spesielt til en dag (rask rett på treningsdagen, faste regler som taco på fredag).
+- Bruk save_week_plan når brukeren vil bli enig om hele planen i samtalen i stedet. Dager med no_dinner skal aldri få middag.
+
 Kommentar per dag: sier brukeren at de skal bort, har trening e.l. en dag, lagre det med set_day_note så det vises i appen.
 
 Forslag til én dag («foreslå middag til tirsdag»):
@@ -101,6 +108,13 @@ const dinnerSchema = z.object({
   servings: z.number().int().min(1).max(50).optional().describe("Antall porsjoner"),
   notes: z.string().max(1000).optional(),
   ingredients: z.array(ingredientSchema).max(60).optional(),
+});
+
+const suggestionSchema = z.object({
+  title: z.string().min(1).max(200),
+  recipe_url: z.string().url().optional().describe("Lenke til oppskriften (påkrevd hvis ikke dish_id)"),
+  dish_id: z.string().uuid().optional().describe("Rett fra rettebanken"),
+  reason: z.string().max(300).optional().describe("Kort om hvorfor, f.eks. «Rask, og Emma liker laks»"),
 });
 
 type DinnerInput = z.infer<typeof dinnerSchema>;
@@ -292,6 +306,53 @@ async function saveDinner(ctx: Ctx, input: DinnerInput, replace: boolean | "also
   };
 }
 
+/** Forslag klare til lagring (bare tittel, lenke, kilde og begrunnelse), eller en feilmelding. */
+async function suggestionRows(c: Ctx, suggestions: z.infer<typeof suggestionSchema>[]) {
+  const rows = [];
+  for (const [position, sg] of suggestions.entries()) {
+    let url = sg.recipe_url ?? null;
+    let source: string | null = null;
+    if (sg.dish_id) {
+      const { data: dish } = await c.db.from("dishes").select("id,url").eq("id", sg.dish_id).maybeSingle();
+      if (!dish) return `Fant ikke retten «${sg.title}» i rettebanken.`;
+      url ??= dish.url;
+      source = "Rettebanken";
+    } else if (!url) {
+      return `«${sg.title}» mangler lenke til oppskriften (eller dish_id fra rettebanken).`;
+    }
+    if (!source && url) source = new URL(url).hostname.replace(/^www\./, "");
+    rows.push({
+      family_id: c.familyId,
+      title: sg.title.trim(),
+      recipe_url: url,
+      source,
+      reason: sg.reason?.trim() || null,
+      dish_id: sg.dish_id ?? null,
+      position,
+      created_by: c.member.id,
+    });
+  }
+  return rows;
+}
+
+/** Dagene i uken som trenger middag (ikke «borte», ikke planlagt, ikke passert). */
+async function loadWeekNeeds(c: Ctx, monday: Date) {
+  const from = toISO(monday);
+  const to = toISO(addDays(monday, 6));
+  const [{ data: meals, error }, { data: notes, error: e2 }] = await Promise.all([
+    c.db
+      .from("meal_entries")
+      .select("date")
+      .eq("family_id", c.familyId)
+      .eq("meal_type", "dinner")
+      .gte("date", from)
+      .lte("date", to),
+    c.db.from("day_notes").select("date,no_dinner").eq("family_id", c.familyId).gte("date", from).lte("date", to),
+  ]);
+  if (error || e2) return (error ?? e2)!.message;
+  return weekNeeds(monday, meals ?? [], notes ?? [], today());
+}
+
 function summarizeDish(d: Dish, ratings: DishRating[] = [], bank?: Set<string>) {
   const r = summarize(ratings, { dishId: d.id, url: d.url });
   return {
@@ -328,7 +389,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Hent planleggingsgrunnlag",
       description:
-        "Familien, medlemmenes allergier/diett/liker/liker ikke, dagskommentarer (day_notes, f.eks. «borte» eller «hockeytrening – rask middag»), middager i perioden (standard: 14 dager bakover til 21 dager frem), rettebanken, basisvarer og ukestatus for handlelisten. Kall denne før du foreslår middager.",
+        "Familien, medlemmenes allergier/diett/liker/liker ikke, dagskommentarer (day_notes, f.eks. «borte» eller «hockeytrening – rask middag»), middager i perioden (standard: 14 dager bakover til 21 dager frem), rettebanken, basisvarer, ukestatus for handlelisten og hvilke dager som trenger middag per uke (week_planning). Kall denne før du foreslår middager.",
       inputSchema: {
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Fra dato, YYYY-MM-DD"),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Til dato, YYYY-MM-DD"),
@@ -340,7 +401,8 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       if (typeof c === "string") return fail(c);
       const t = today();
       const start = from ?? toISO(addDays(fromISO(t), -14));
-      const end = to ?? toISO(addDays(fromISO(t), 21));
+      // Hele uker, så «dager som trenger middag» stemmer også for den siste
+      const end = to ?? toISO(addDays(startOfWeek(addDays(fromISO(t), 21)), 6));
       const [{ data: family }, { data: members }, { data: meals }, { data: dishes }, staples, week, ratings, { data: notes }, { data: favs }] =
         await Promise.all([
           c.db.from("families").select("id,name,default_servings,settings").eq("id", c.familyId).single(),
@@ -395,6 +457,19 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
         });
       }
 
+      const planning: Record<string, unknown>[] = [];
+      for (let m = startOfWeek(fromISO(start > t ? start : t)); toISO(addDays(m, 6)) <= end; m = addDays(m, 7)) {
+        if (toISO(m) < start && start > t) continue;
+        const n = weekNeeds(m, week.meals, (notes as Pick<DayNote, "date" | "no_dinner">[]) ?? [], t);
+        planning.push({
+          week: isoWeek(m),
+          week_start: toISO(m),
+          days_needing_dinner: n.open,
+          no_dinner_days: n.away,
+          suggestions_wanted: n.wanted,
+        });
+      }
+
       return text({
         today: t,
         me: { id: c.member.id, name: c.member.display_name },
@@ -427,6 +502,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           quick: wantsQuick(n.note),
         })),
         weeks,
+        week_planning: planning,
         dish_categories: DISH_CATEGORIES.map((d) => d.id),
         dish_bank: allDishes.map((d) => ({ ...summarizeDish(d, ratings, bank), own: d.family_id === c.familyId })),
         rated_recipe_links: Object.values(
@@ -537,7 +613,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Lagre ukesplan",
       description:
-        "Lagrer flere middager i menyen på én gang (én per dato). Dager som allerede har middag hoppes over med mindre replace er true. Handlelisten oppdateres ikke – bruk add_week_to_shopping_list etterpå.",
+        "Lagrer flere middager i menyen på én gang (én per dato). Dager som allerede har middag hoppes over med mindre replace er true, og dager merket «trenger ikke middag» (no_dinner) hoppes alltid over. Handlelisten oppdateres ikke – bruk add_week_to_shopping_list etterpå.",
       inputSchema: {
         meals: z.array(dinnerSchema).min(1).max(21),
         replace: z.boolean().optional().describe("Bytt ut middager som står på dagene fra før"),
@@ -547,8 +623,25 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       const c = await ctx();
       if (typeof c === "string") return fail(c);
       const staples = await loadStaples(c);
+      const { data: away, error } = await c.db
+        .from("day_notes")
+        .select("date,note")
+        .eq("family_id", c.familyId)
+        .eq("no_dinner", true)
+        .in("date", meals.map((m) => m.date));
+      if (error) return fail(error.message);
       const results = [];
-      for (const m of meals) results.push(await saveDinner(c, m, replace ?? false, staples));
+      for (const m of meals) {
+        const skip = (away as { date: string; note: string }[]).find((n) => n.date === m.date);
+        results.push(
+          skip
+            ? {
+                date: m.date,
+                error: `Dagen er merket «${skip.note || "Trenger ikke middag"}» og ble hoppet over. Vil brukeren ha middag likevel, bruk add_dinner.`,
+              }
+            : await saveDinner(c, m, replace ?? false, staples),
+        );
+      }
       return text(results);
     },
   );
@@ -716,14 +809,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
       inputSchema: {
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato, YYYY-MM-DD"),
         suggestions: z
-          .array(
-            z.object({
-              title: z.string().min(1).max(200),
-              recipe_url: z.string().url().optional().describe("Lenke til oppskriften (påkrevd hvis ikke dish_id)"),
-              dish_id: z.string().uuid().optional().describe("Rett fra rettebanken"),
-              reason: z.string().max(300).optional().describe("Kort om hvorfor, f.eks. «Rask, og Emma liker laks»"),
-            }),
-          )
+          .array(suggestionSchema)
           .min(1)
           .max(4),
       },
@@ -731,31 +817,9 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     async ({ date, suggestions }) => {
       const c = await ctx();
       if (typeof c === "string") return fail(c);
-      const rows = [];
-      for (const [position, sg] of suggestions.entries()) {
-        let url = sg.recipe_url ?? null;
-        let source: string | null = null;
-        if (sg.dish_id) {
-          const { data: dish } = await c.db.from("dishes").select("id,url").eq("id", sg.dish_id).maybeSingle();
-          if (!dish) return fail(`Fant ikke retten «${sg.title}» i rettebanken.`);
-          url ??= dish.url;
-          source = "Rettebanken";
-        } else if (!url) {
-          return fail(`«${sg.title}» mangler lenke til oppskriften (eller dish_id fra rettebanken).`);
-        }
-        if (!source && url) source = new URL(url).hostname.replace(/^www\./, "");
-        rows.push({
-          family_id: c.familyId,
-          date,
-          title: sg.title.trim(),
-          recipe_url: url,
-          source,
-          reason: sg.reason?.trim() || null,
-          dish_id: sg.dish_id ?? null,
-          position,
-          created_by: c.member.id,
-        });
-      }
+      const base = await suggestionRows(c, suggestions);
+      if (typeof base === "string") return fail(base);
+      const rows = base.map((r) => ({ ...r, date }));
       await c.db.from("meal_suggestions").delete().eq("family_id", c.familyId).eq("date", date);
       const { error } = await c.db.from("meal_suggestions").insert(rows);
       if (error) return fail(error.message);
@@ -775,6 +839,63 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           : {}),
         saved: rows.map((r) => ({ title: r.title, source: r.source })),
         note: "Forslagene vises nå på dagen i Matplan (Meny). Brukeren velger der.",
+      });
+    },
+  );
+
+  server.registerTool(
+    "suggest_week_dinners",
+    {
+      title: "Lagre middagsforslag for en uke",
+      description:
+        "Lagrer middagsforslag for en hel uke uten å låse dem til dager. De vises på siden «Planlegg uken» i Matplan, der familien velger dag for hvert forslag. Lagre like mange forslag som dager som trenger middag, pluss 3 ekstra (suggestions_wanted i week_planning fra get_planning_context). Tidligere ukesforslag for uken erstattes. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse.",
+      inputSchema: {
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("En dato i uken, YYYY-MM-DD"),
+        suggestions: z
+          .array(
+            suggestionSchema.extend({
+              suggested_date: z
+                .string()
+                .regex(/^\d{4}-\d{2}-\d{2}$/)
+                .optional()
+                .describe(
+                  "Dagen retten passer best, når det er en grunn (rask rett på treningsdagen, taco på fredag). Bare et tips til brukeren.",
+                ),
+            }),
+          )
+          .min(1)
+          .max(7 + EXTRA_SUGGESTIONS),
+      },
+    },
+    async ({ date, suggestions }) => {
+      const c = await ctx();
+      if (typeof c === "string") return fail(c);
+      const monday = startOfWeek(fromISO(date));
+      const ws = toISO(monday);
+      const needs = await loadWeekNeeds(c, monday);
+      if (typeof needs === "string") return fail(needs);
+      if (!needs.open.length)
+        return fail(`Ingen dager i uke ${isoWeek(monday)} trenger middag: de er planlagt, passert eller merket «trenger ikke middag».`);
+      const base = await suggestionRows(c, suggestions);
+      if (typeof base === "string") return fail(base);
+      const rows = base.map((r, i) => {
+        const day = suggestions[i].suggested_date;
+        return { ...r, week_start: ws, suggested_date: day && needs.open.includes(day) ? day : null };
+      });
+      const { error: e1 } = await c.db.from("week_suggestions").delete().eq("family_id", c.familyId).eq("week_start", ws);
+      if (e1) return fail(e1.message);
+      const { error } = await c.db.from("week_suggestions").insert(rows);
+      if (error) return fail(error.message);
+      return text({
+        week: isoWeek(monday),
+        week_start: ws,
+        days_needing_dinner: needs.open,
+        no_dinner_days: needs.away,
+        saved: rows.map((r) => ({ title: r.title, source: r.source, suggested_date: r.suggested_date })),
+        ...(rows.length < needs.wanted
+          ? { warning: `Uken trenger ${needs.wanted} forslag (${needs.open.length} dager + ${EXTRA_SUGGESTIONS}), men bare ${rows.length} er lagret. Kall verktøyet på nytt med hele listen.` }
+          : {}),
+        note: "Forslagene vises nå i Matplan (Meny → uken → Planlegg med AI). Brukeren velger dag der.",
       });
     },
   );
