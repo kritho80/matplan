@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -69,7 +70,7 @@ export function ProductPrefsEditor() {
                 <span className="block truncate text-xs text-stone-400">{productSubtitle(r.product)}</span>
               </button>
               <button type="button" className="btn-ghost text-sm text-stone-500" onClick={() => remove(r.generic)} aria-label={`Fjern valget for ${r.generic.name}`}>
-                ✕
+                <Icon name="close" size={16} />
               </button>
             </li>
           ))}

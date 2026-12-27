@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -79,7 +80,7 @@ export function StarRating({ k }: { k: RatingKey }) {
               className={`flex h-11 w-9 items-center justify-center text-2xl ${mine && n <= mine ? "text-amber-500" : "text-stone-300"}`}
               onClick={() => rate(n)}
             >
-              ★
+              <Icon name="star" size={28} filled={!!mine && n <= mine} />
             </button>
           ))}
         </div>

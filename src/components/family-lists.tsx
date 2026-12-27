@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase/client";
@@ -106,8 +107,8 @@ export function ListToShop({
         {busy === "all"
           ? "Legger til …"
           : missing.length
-            ? `🛒 Legg ${missing.length === list.items.length ? "alle" : missing.length === 1 ? "den som mangler" : `de ${missing.length} som mangler`} i handlelisten`
-            : "✓ Alt ligger i handlelisten"}
+            ? `Legg ${missing.length === list.items.length ? "alle" : missing.length === 1 ? "den som mangler" : `de ${missing.length} som mangler`} i handlelisten`
+            : "Alt ligger i handlelisten"}
       </button>
       <ul className="card divide-y divide-stone-100">
         {list.items.map((i) => {
@@ -124,13 +125,13 @@ export function ListToShop({
               <button
                 type="button"
                 className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-medium disabled:opacity-60 ${
-                  there ? "bg-brand-50 text-brand-700" : "bg-brand-600 text-white"
+                  there ? "text-stone-500" : "bg-brand-100 text-brand-700"
                 } ${onDelete ? "" : "mr-3"}`}
                 disabled={!!busy || fromMeal}
                 aria-pressed={there}
                 onClick={() => toggle(i)}
               >
-                {busy === i.id ? "…" : there ? "✓ I handlelisten" : "+ Legg til"}
+                {busy === i.id ? "…" : there ? "I handlelisten" : "Legg til"}
               </button>
               {onDelete && (
                 <button
@@ -139,7 +140,7 @@ export function ListToShop({
                   onClick={() => onDelete(i)}
                   aria-label={`Fjern ${i.name} fra listen`}
                 >
-                  ✕
+                  <Icon name="close" size={16} />
                 </button>
               )}
             </li>
@@ -171,7 +172,7 @@ export function FamilyListsSheet({
   const chosen = lists.find((l) => l.id === chosenId) ?? (lists.length === 1 ? lists[0] : null);
 
   return (
-    <Sheet open={open} onClose={onClose} title={chosen ? listTitle(chosen) : "📋 Faste lister"}>
+    <Sheet open={open} onClose={onClose} title={chosen ? listTitle(chosen) : "Faste lister"}>
       <div className="space-y-4">
         {loading ? (
           <p className="text-sm text-stone-500">Laster …</p>
@@ -187,7 +188,7 @@ export function FamilyListsSheet({
                   <button
                     key={l.id}
                     type="button"
-                    className={`shrink-0 rounded-full px-3 py-2 text-sm font-medium ${chosen?.id === l.id ? "bg-brand-600 text-white" : "bg-stone-100 text-stone-700"}`}
+                    className={`shrink-0 rounded-full px-3 py-2 text-sm font-medium ${chosen?.id === l.id ? "bg-brand-600 text-white" : "bg-fill text-stone-800"}`}
                     onClick={() => setChosenId(l.id)}
                   >
                     {listTitle(l)} <span className="opacity-70">{l.items.length}</span>
@@ -202,8 +203,8 @@ export function FamilyListsSheet({
             )}
           </>
         )}
-        <Link href="/handleliste/lister" className="btn-secondary block w-full text-center">
-          {lists.length ? "Rediger listene" : "+ Lag en liste"}
+        <Link href="/handleliste/lister" className="btn-secondary w-full">
+          {lists.length ? "Rediger listene" : "Lag en liste"}
         </Link>
       </div>
     </Sheet>

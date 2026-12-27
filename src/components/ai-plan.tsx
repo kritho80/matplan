@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState } from "react";
 import Link from "next/link";
 import { Sheet } from "@/components/sheet";
@@ -46,10 +47,10 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
       <button
         type="button"
         onClick={copy}
-        className="flex w-full items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 text-left"
+        className="flex w-full items-center gap-3 rounded-[1.375rem] bg-brand-50 p-4 text-left"
       >
         <span className="flex-1 text-brand-900">«{prompt}»</span>
-        <span className="shrink-0 text-sm font-medium text-brand-700">{copied ? "Kopiert ✓" : "Kopier"}</span>
+        <span className="shrink-0 text-sm font-medium text-brand-700">{copied ? "Kopiert" : "Kopier"}</span>
       </button>
       <div className="grid grid-cols-2 gap-2">
         <a className="btn-primary text-center" href={`https://claude.ai/new?q=${q}`} target="_blank" rel="noreferrer">
@@ -59,7 +60,7 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
           Åpne i ChatGPT
         </a>
       </div>
-      <Link href="/familie#tilkoblinger" className="block text-center text-sm text-brand-700 underline">
+      <Link href="/familie#tilkoblinger" className="block text-center text-sm font-medium text-brand-700">
         Første gang? Koble Matplan til AI-en din
       </Link>
     </div>
@@ -69,8 +70,8 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
 /** «✨ Planlegg med AI»-knapp som åpner et bunnark med ferdig tekst. */
 export function AiPlanButton({
   prompt,
-  label = "✨ Planlegg med AI",
-  className = "btn-primary flex w-full items-center justify-center gap-2",
+  label = "Planlegg med AI",
+  className = "btn-tinted flex w-full items-center justify-center gap-2",
 }: {
   prompt: string;
   label?: string;
@@ -80,6 +81,7 @@ export function AiPlanButton({
   return (
     <>
       <button type="button" className={className} onClick={() => setOpen(true)}>
+        <Icon name="sparkles" size={18} />
         {label}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Middagsforslag fra AI">

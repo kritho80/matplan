@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -116,7 +117,7 @@ function FamilyListPageInner() {
         <PageHeader title="Fant ikke listen" />
         <div className="px-4 pt-4">
           <Link href="/handleliste/lister" className="btn-secondary block text-center">
-            ← Til faste lister
+            <Icon name="left" size={18} /> Til faste lister
           </Link>
         </div>
       </>
@@ -127,11 +128,7 @@ function FamilyListPageInner() {
       <PageHeader
         title={listTitle(list)}
         subtitle={`${list.items.length} ${list.items.length === 1 ? "vare" : "varer"}`}
-        action={
-          <Link href="/handleliste/lister" className="btn-ghost shrink-0">
-            ← Lister
-          </Link>
-        }
+        back={{ href: "/handleliste/lister", label: "Lister" }}
       />
       <div className="space-y-4 px-4 pt-4">
         {editing ? (
@@ -148,12 +145,12 @@ function FamilyListPageInner() {
           />
         ) : (
           <button type="button" className="btn-secondary w-full" onClick={() => setEditing(true)}>
-            ✏️ Endre navn
+            <Icon name="pencil" size={18} /> Endre navn
           </button>
         )}
         {toast && (
           <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-700" role="status">
-            ✓ {toast}.{" "}
+            {toast}.{" "}
             <Link href="/handleliste" className="font-medium underline">
               Se handlelisten
             </Link>
@@ -177,14 +174,14 @@ function FamilyListPageInner() {
           <ProductForm initialName={newProductName} onCancel={() => setNewProductName(null)} onSaved={(p) => addItem({ name: p.name, product: p })} />
         ) : (
           <form
-            className="rounded-xl border border-stone-200 bg-white"
+            className="card"
             onSubmit={(e) => {
               e.preventDefault();
               if (typed) addItem(typed);
             }}
           >
             <input
-              className="w-full rounded-xl px-3 py-3 outline-none"
+              className="w-full rounded-[1.375rem] px-4 py-3 outline-none"
               placeholder="Legg til vare, f.eks. melk"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -214,14 +211,14 @@ function FamilyListPageInner() {
                 <button type="button" className="btn-secondary" onClick={() => setConfirmDelete(false)}>
                   Avbryt
                 </button>
-                <button type="button" className="btn-primary bg-red-600" onClick={remove}>
+                <button type="button" className="btn-primary bg-red-600 active:bg-red-700" onClick={remove}>
                   Slett listen
                 </button>
               </div>
             </div>
           ) : (
             <button type="button" className="btn-ghost w-full text-red-600" onClick={() => setConfirmDelete(true)}>
-              🗑 Slett listen
+              <Icon name="trash" size={18} /> Slett listen
             </button>
           )}
         </div>
@@ -257,7 +254,7 @@ function ListNameForm({
           <button
             key={e}
             type="button"
-            className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${emoji === e ? "bg-brand-50 ring-2 ring-brand-600" : ""}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${emoji === e ? "bg-brand-100" : ""}`}
             onClick={() => setEmoji(e)}
             aria-pressed={emoji === e}
             aria-label={`Ikon ${e}`}

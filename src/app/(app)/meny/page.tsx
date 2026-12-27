@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useFamily } from "@/components/family-provider";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, PrevNext } from "@/components/page-header";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
 import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
 import { computeWeek, type WeekMeal } from "@/lib/week-sync";
@@ -13,6 +13,7 @@ import type { DayNote } from "@/lib/types";
 import {
   WEEKDAYS,
   addDays,
+  fromISO,
   isoWeek,
   startOfWeek,
   toISO,
@@ -93,36 +94,32 @@ export default function WeeksPage() {
 
   return (
     <>
-      <PageHeader title="Meny" subtitle={family.name} />
-      <div className="flex items-center justify-between px-2 pt-3">
-        <button
-          className="btn-ghost text-lg"
-          onClick={() => go(-1)}
-          disabled={active === 0}
-          aria-label="Forrige uke"
-        >
-          ‹
-        </button>
-        <button
-          className="text-sm font-medium text-brand-700"
-          onClick={() => go(WEEKS_BACK - active)}
-        >
-          {active === WEEKS_BACK ? "Denne uken" : "Til denne uken"}
-        </button>
-        <button
-          className="btn-ghost text-lg"
-          onClick={() => go(1)}
-          disabled={active === weeks.length - 1}
-          aria-label="Neste uke"
-        >
-          ›
-        </button>
-      </div>
+      <PageHeader
+        title="Meny"
+        subtitle={family.name}
+        action={
+          <div className="flex items-center gap-1">
+            {active !== WEEKS_BACK && (
+              <button type="button" className="btn-ghost whitespace-nowrap text-brand-700" onClick={() => go(WEEKS_BACK - active)}>
+                Denne uken
+              </button>
+            )}
+            <PrevNext
+              onPrev={() => go(-1)}
+              onNext={() => go(1)}
+              prevLabel="Forrige uke"
+              nextLabel="Neste uke"
+              prevDisabled={active === 0}
+              nextDisabled={active === weeks.length - 1}
+            />
+          </div>
+        }
+      />
 
       <div
         ref={scroller}
         onScroll={onScroll}
-        className={`flex snap-x snap-mandatory gap-3 overflow-x-auto px-[7.5%] pt-2 pb-6 [scrollbar-width:none] ${loading ? "opacity-60" : ""}`}
+        className={`flex snap-x snap-mandatory gap-3 overflow-x-auto px-[7.5%] pt-3 pb-6 [scrollbar-width:none] ${loading ? "opacity-60" : ""}`}
       >
         {weeks.map((monday, wi) => {
           const iso = toISO(monday);
@@ -146,76 +143,49 @@ export default function WeeksPage() {
             <section key={iso} className="w-[85%] shrink-0 snap-center">
               <Link
                 href={`/meny/${iso}`}
-                className={`card block p-5 active:bg-stone-50 ${offset === 0 ? "border-brand-500 ring-1 ring-brand-500" : ""} ${past ? "opacity-70" : ""}`}
+                className={`card block p-5 active:bg-stone-100 ${past ? "opacity-70" : ""}`}
               >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="text-sm font-medium tracking-wide text-stone-500 uppercase">
-                      Uke
-                    </div>
-                    <div className="text-6xl leading-none font-bold tabular-nums">
-                      {isoWeek(monday)}
-                    </div>
+                <div className="flex items-end justify-between gap-3">
+                  <div
+                    className="text-[4.5rem] leading-[0.8] font-bold tracking-[-0.05em] tabular-nums"
+                    aria-label={`Uke ${isoWeek(monday)}`}
+                  >
+                    {isoWeek(monday)}
                   </div>
-                  <div className="text-right">
-                    {badge && (
-                      <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-700">
-                        {badge}
-                      </span>
-                    )}
-                    <div className="mt-1 text-sm text-stone-500">
-                      {weekRangeLabel(monday)}
+                  <div className="text-right leading-snug">
+                    <div className={`font-semibold ${offset === 0 ? "text-brand-700" : ""}`}>
+                      {badge ?? `Uke ${isoWeek(monday)}`}
                     </div>
+                    <div className="text-sm text-stone-500">{weekRangeLabel(monday)}</div>
                   </div>
                 </div>
 
-                <div className="mt-5">
-                  <div className="mb-1.5 flex items-baseline justify-between text-sm">
-                    <span className="font-semibold">
-                      {planned} av {needed} middager planlagt
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-7 gap-1">
-                    {days.map((d) => (
-                      <div key={d.iso} className="text-center">
-                        <div
-                          className={`h-2 rounded-full ${d.meals.length ? "bg-brand-600" : d.note?.no_dinner ? "bg-amber-300" : "bg-stone-200"}`}
-                        />
-                        <div
-                          className={`mt-1 text-[11px] ${d.iso === today ? "font-bold text-brand-700" : "text-stone-400"}`}
-                        >
-                          {d.name.slice(0, 2)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <ul className="mt-4 space-y-1 text-sm">
+                <ul className="mt-5 space-y-1.5">
                   {days.map((d) => (
-                    <li key={d.iso} className="flex gap-3">
-                      <span className="w-8 shrink-0 text-stone-400">
-                        {d.name.slice(0, 3)}
+                    <li key={d.iso} className="flex min-h-9 items-center gap-3">
+                      <DayBadge name={d.name} iso={d.iso} today={d.iso === today} planned={d.meals.length > 0} />
+                      <span className="min-w-0 flex-1 leading-tight">
+                        <span
+                          className={`block truncate ${d.meals.length ? "" : d.note?.no_dinner ? "text-stone-500" : "text-stone-400"}`}
+                        >
+                          {d.meals.length
+                            ? d.meals
+                                .map((m) => `${dishEmoji(m.dish?.category, m.title) ?? ""} ${m.title}`.trim())
+                                .join(", ")
+                            : d.note?.no_dinner
+                              ? d.note.note || "Ingen middag"
+                              : "Ledig"}
+                        </span>
+                        {d.note?.note && (d.meals.length > 0 || !d.note.no_dinner) && (
+                          <span className="block truncate text-xs text-amber-800">{d.note.note}</span>
+                        )}
                       </span>
-                      <span
-                        className={`min-w-0 truncate ${d.meals.length ? "text-stone-800" : d.note?.no_dinner ? "text-amber-700" : "text-stone-300"}`}
-                      >
-                        {d.meals.length
-                          ? d.meals
-                              .map((m) =>
-                                `${dishEmoji(m.dish?.category, m.title) ?? ""} ${m.title}`.trim(),
-                              )
-                              .join(", ")
-                          : d.note?.no_dinner
-                            ? (d.note.note || "Ingen middag")
-                            : "–"}
-                      </span>
-                      {d.note?.note && (d.meals.length > 0 || !d.note.no_dinner) && (
-                        <span className="min-w-0 shrink truncate text-amber-700">📝 {d.note.note}</span>
-                      )}
                     </li>
                   ))}
                 </ul>
+                <p className="mt-4 text-sm text-stone-500">
+                  {planned} av {needed} middager planlagt
+                </p>
               </Link>
               {data && (
                 <div className="mt-3">
@@ -242,5 +212,21 @@ export default function WeeksPage() {
         })}
       </div>
     </>
+  );
+}
+
+/** Ukedag og dato. I dag er en fylt grønn sirkel, som i Kalender. */
+function DayBadge({ name, iso, today, planned }: { name: string; iso: string; today: boolean; planned: boolean }) {
+  return (
+    <span className="flex w-[3.75rem] shrink-0 items-center gap-1.5">
+      <span className={`w-7 text-sm ${today ? "font-semibold text-brand-700" : "text-stone-500"}`}>{name.slice(0, 3)}</span>
+      <span
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-[0.9375rem] font-semibold tabular-nums ${
+          today ? "bg-brand-600 text-white" : planned ? "" : "text-stone-400"
+        }`}
+      >
+        {fromISO(iso).getDate()}
+      </span>
+    </span>
   );
 }

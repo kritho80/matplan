@@ -1,5 +1,7 @@
 "use client";
 
+import { Icon } from "@/components/icon";
+import { Segmented } from "@/components/segmented";
 import { StarRating, useRatings } from "@/components/star-rating";
 import { DishThumb, RecipeLinkCard } from "@/components/recipe-link-card";
 import { RememberButton, useDishFavorites } from "@/components/dish-favorites";
@@ -543,7 +545,7 @@ function MealForm({
   return (
     <form onSubmit={save} className="space-y-4">
       {dayNote && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">📝 {dayNote}</p>
+        <p className="rounded-xl bg-amber-50 flex items-start gap-2 px-3 py-2.5 text-sm text-amber-900"><Icon name="note" size={18} /> {dayNote}</p>
       )}
       <div className="relative">
         <label className="label" htmlFor="title">
@@ -583,16 +585,16 @@ function MealForm({
           />
           <button
             type="button"
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-xl ${ideas ? "border-brand-500 bg-brand-50" : "border-stone-200 bg-white"} active:bg-brand-50`}
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-brand-700 ${ideas ? "bg-brand-200" : "bg-brand-100"} active:bg-brand-200`}
             onClick={() => (ideas ? setIdeas(null) : showIdeas(new Set()))}
             aria-label="Foreslå en middag"
             title="Foreslå en middag"
           >
-            ✨
+            <Icon name="sparkles" size={22} />
           </button>
         </div>
         {ideas && (
-          <div className="mt-2 rounded-xl border border-brand-200 bg-brand-50/60 p-2">
+          <div className="mt-2 rounded-[1.375rem] bg-brand-50/60 p-2">
             {ideas.length === 0 ? (
               <p className="p-2 text-sm text-stone-500">
                 Fant ingen forslag. Legg inn flere retter i Retter, så får du
@@ -604,7 +606,7 @@ function MealForm({
                   <li key={d.id}>
                     <button
                       type="button"
-                      className="flex w-full items-center gap-3 rounded-lg bg-white px-3 py-2.5 text-left shadow-sm active:bg-stone-50"
+                      className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-left active:bg-stone-50"
                       onClick={() => {
                         pick(d);
                         setIdeas(null);
@@ -623,7 +625,7 @@ function MealForm({
                         </span>
                         <span className="block text-xs text-stone-500">
                           {reason}
-                          {d.family_id !== family.id && " · 🌍"}
+                          {d.family_id !== family.id && " · Fellesbanken"}
                         </span>
                       </span>
                     </button>
@@ -643,22 +645,22 @@ function MealForm({
                 )
               }
             >
-              ↻ Nye forslag
+              <Icon name="refresh" size={18} /> Nye forslag
             </button>
             <button
               type="button"
               className="btn-ghost w-full text-sm text-brand-700"
               onClick={() => setAskAi((v) => !v)}
             >
-              🤖 Spør AI-en din i stedet
+              <Icon name="sparkles" size={18} /> Spør AI-en din i stedet
             </button>
             {askAi && <AiPlanPanel prompt={dayPrompt(date, dayNote)} />}
           </div>
         )}
         {showSuggestions && suggestions.length > 0 && (
-          <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-xl border border-stone-200 bg-white shadow-lg">
+          <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-[1.375rem] bg-white shadow-[0_8px_30px_rgb(0_0_0/0.16)]">
             {!title.trim() && (
-              <li className="px-4 pt-2 text-xs font-semibold text-stone-400 uppercase">
+              <li className="px-4 pt-2 text-xs font-semibold text-stone-500">
                 Mest brukt
               </li>
             )}
@@ -678,7 +680,7 @@ function MealForm({
                     <span className="block text-xs text-stone-400">
                       {DISH_KIND_LABEL[d.kind]} ·{" "}
                       {(d.dish_ingredients ?? []).length} varer
-                      {d.family_id !== family.id && " · 🌍 Fellesbanken"}
+                      {d.family_id !== family.id && " · Fellesbanken"}
                     </span>
                   </span>
                 </button>
@@ -696,7 +698,7 @@ function MealForm({
 
       {!meal && !selected && !title.trim() && !ideas && fav.favorites.length > 0 && (
         <div>
-          <p className="label">♥ Forslagsbanken</p>
+          <p className="label">Fra forslagsbanken</p>
           <ul className="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pb-1">
             {fav.favorites.map((d) => (
               <li key={d.id} className="w-28 shrink-0 snap-start">
@@ -733,7 +735,7 @@ function MealForm({
       )}
 
       {selected && (
-        <div className="rounded-xl border border-brand-200 bg-brand-50 p-3">
+        <div className="rounded-[1.375rem] bg-brand-50 p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm font-semibold text-brand-700">
               {selected.kind === "ready_meal" ? "📦" : "🍳"}{" "}
@@ -741,7 +743,7 @@ function MealForm({
               {selected.family_id === family.id
                 ? "rettebanken"
                 : "fellesbanken"}
-              {selected.minutes ? ` · ⏱ ${selected.minutes} min` : ""}
+              {selected.minutes ? ` · ${selected.minutes} min` : ""}
             </span>
             <button
               type="button"
@@ -755,7 +757,7 @@ function MealForm({
             <p className="text-xs text-stone-500">
               {fetchingLink
                 ? "Henter ingrediensene fra oppskriftssiden …"
-                : "🔗 Rett fra lenke – ingrediensene er hentet fra siden og lagt til under."}
+                : "Rett fra lenke – ingrediensene er hentet fra siden og lagt til under."}
             </p>
           ) : (selected.dish_ingredients ?? []).length > 0 ? (
             <p className="text-xs text-stone-500">
@@ -901,16 +903,16 @@ function MealForm({
           isBasis={(l) => !!staples && isStaple(staples, l)}
         />
         {lines.some((l) => l.name.trim()) && !meal?.shopped_at ? (
-          <label className="mt-3 flex items-start gap-3 rounded-xl border border-stone-200 p-3 text-sm">
+          <label className="mt-3 flex items-center gap-3 card p-4 text-sm">
             <input
               type="checkbox"
-              className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600"
+              className="switch order-last ml-auto"
               checked={addToList}
               onChange={(e) => setAddToList(e.target.checked)}
             />
             <span>
               <span className="block font-medium">
-                🛒 Legg varene i handlelisten nå
+                Legg varene i handlelisten nå
               </span>
               <span className="block text-xs text-stone-500">
                 Bare denne middagen. Varer merket «Har» kommer ikke som noe å
@@ -927,16 +929,16 @@ function MealForm({
       </div>
 
       {!selected && !meal?.dish_id && !rememberedLinkDish && (
-        <div className="rounded-xl border border-stone-200 p-3">
+        <div className="card p-4">
           <label className="flex items-center gap-3 text-sm font-medium">
             <input
               type="checkbox"
-              className="h-5 w-5 accent-brand-600"
+              className="switch order-last ml-auto"
               checked={saveToBank}
               onChange={(e) => setSaveToBank(e.target.checked)}
             />
             {isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport)
-              ? "♥ Husk i forslagsbanken"
+              ? "Husk i forslagsbanken"
               : "Lagre i rettebanken"}
           </label>
           {saveToBank && isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport) && (
@@ -946,18 +948,15 @@ function MealForm({
             </p>
           )}
           {saveToBank && !(isHttpUrl(recipeUrl) && lines.some((l) => l.fromImport)) && (
-            <div className="mt-3 grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-              {(["recipe", "ready_meal"] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  className={`rounded-lg py-1.5 ${bankKind === k ? "bg-white shadow-sm" : "text-stone-600"}`}
-                  onClick={() => setBankKind(k)}
-                >
-                  {DISH_KIND_LABEL[k]}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              className="mt-3"
+              options={[
+              ["recipe", DISH_KIND_LABEL.recipe],
+              ["ready_meal", DISH_KIND_LABEL.ready_meal],
+            ]}
+              value={bankKind}
+              onChange={setBankKind}
+            />
           )}
         </div>
       )}
@@ -965,17 +964,17 @@ function MealForm({
       {meal && (
         <button
           type="button"
-          className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium ${
+          className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium ${
             meal.shopped_at
               ? "bg-sky-50 text-sky-800 active:bg-sky-100"
-              : "border border-stone-200 text-stone-700 active:bg-stone-50"
+              : "bg-fill text-stone-900 active:bg-fill-pressed"
           }`}
           onClick={toggleShopped}
           disabled={busy}
         >
           {meal.shopped_at
-            ? "✓ Handlet · angre"
-            : "🛒 Merk som handlet (tas ut av handlelisten)"}
+            ? "Handlet. Trykk for å angre"
+            : "Merk som handlet (tas ut av handlelisten)"}
         </button>
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}

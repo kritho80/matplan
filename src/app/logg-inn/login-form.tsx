@@ -1,5 +1,6 @@
 "use client";
 
+import { Segmented } from "@/components/segmented";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
@@ -13,18 +14,14 @@ export function LoginForm() {
   return (
     <div className="space-y-5">
       {PIN_LOGIN && (
-        <div className="grid grid-cols-2 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-          {(["pin", "email"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              className={`rounded-lg py-2 ${mode === m ? "bg-white shadow-sm" : "text-stone-600"}`}
-              onClick={() => setMode(m)}
-            >
-              {m === "pin" ? "E-post og PIN" : "Kode på e-post"}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          options={[
+            ["pin", "E-post og PIN"],
+            ["email", "Kode på e-post"],
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
       )}
       {mode === "pin" ? <PinLoginForm /> : <EmailLoginForm />}
     </div>

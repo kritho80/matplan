@@ -1,5 +1,6 @@
 "use client";
 
+import { Segmented } from "@/components/segmented";
 import { useEffect, useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -192,7 +193,7 @@ function Row({ r }: { r: HistoryRow }) {
             SOURCE_STYLE[r.source] ?? "bg-amber-50 text-amber-800"
           }`}
         >
-          {SOURCE_STYLE[r.source] ? r.source : `🔗 ${r.source}`}
+          {SOURCE_STYLE[r.source] ? r.source : r.source}
         </span>
         <span className="block truncate text-xs text-stone-500">
           {[
@@ -207,7 +208,7 @@ function Row({ r }: { r: HistoryRow }) {
         {r.avg !== null ? (
           <span className="font-semibold text-amber-600">★ {formatAvg(r.avg)}</span>
         ) : (
-          <span className="text-stone-300">★ –</span>
+          null
         )}
         {r.votes > 0 && <span className="block text-[11px] text-stone-400">{r.votes} stemmer</span>}
       </span>
@@ -265,24 +266,15 @@ export function HistoryTab() {
   const total = made.reduce((n, r) => n + r.count, 0);
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium">
-        {(
-          [
-            ["last", "Sist laget"],
-            ["count", "Mest laget"],
-            ["stars", "Best likt"],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            className={`min-h-9 rounded-lg ${sort === k ? "bg-white shadow-sm" : "text-stone-600"}`}
-            onClick={() => setSort(k)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        options={[
+          ["last", "Sist laget"],
+          ["count", "Mest laget"],
+          ["stars", "Best likt"],
+        ]}
+        value={sort}
+        onChange={setSort}
+      />
       {sorted.length ? (
         <>
           <p className="text-xs text-stone-500">

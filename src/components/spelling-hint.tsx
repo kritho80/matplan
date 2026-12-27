@@ -38,7 +38,7 @@ export function SpellingHint({
           <button
             key={p.id}
             type="button"
-            className="min-h-11 rounded-full border border-brand-600 bg-white px-4 text-sm font-medium text-brand-800"
+            className="min-h-11 rounded-full bg-white px-4 text-sm font-medium text-brand-800"
             onClick={() => onPick(p)}
           >
             {p.name}

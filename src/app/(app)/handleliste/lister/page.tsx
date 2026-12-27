@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -33,12 +34,8 @@ export default function FamilyListsPage() {
     <>
       <PageHeader
         title="Faste lister"
-        subtitle="Varer dere kjøper ofte, klare for handlelisten"
-        action={
-          <Link href="/handleliste" className="btn-ghost shrink-0">
-            ← Handleliste
-          </Link>
-        }
+        subtitle="Varer dere kjøper ofte"
+        back={{ href: "/handleliste", label: "Handleliste" }}
       />
       <div className="space-y-6 px-4 pt-4">
         {loading ? (
@@ -59,9 +56,7 @@ export default function FamilyListsPage() {
                         : "Tom liste"}
                     </span>
                   </span>
-                  <span className="text-stone-400" aria-hidden>
-                    ›
-                  </span>
+                  <Icon name="right" size={18} className="text-stone-300" />
                 </Link>
               </li>
             ))}
@@ -73,13 +68,13 @@ export default function FamilyListsPage() {
         )}
 
         <form onSubmit={create} className="card space-y-3 p-4">
-          <h2 className="font-semibold">Ny liste</h2>
+          <h2 className="text-lg font-semibold">Ny liste</h2>
           <div className="-mx-1 flex flex-wrap gap-1">
             {LIST_EMOJIS.map((e) => (
               <button
                 key={e}
                 type="button"
-                className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${emoji === e ? "bg-brand-50 ring-2 ring-brand-600" : ""}`}
+                className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${emoji === e ? "bg-brand-100" : ""}`}
                 onClick={() => setEmoji(e)}
                 aria-pressed={emoji === e}
                 aria-label={`Ikon ${e}`}
@@ -97,7 +92,7 @@ export default function FamilyListsPage() {
           />
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button className="btn-primary w-full" disabled={!name.trim() || saving}>
-            {saving ? "Lager …" : "+ Lag listen"}
+            {saving ? "Lager …" : "Lag listen"}
           </button>
         </form>
       </div>

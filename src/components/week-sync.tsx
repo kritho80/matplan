@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -98,7 +99,7 @@ export function WeekStateChip({ sync }: { sync: WeekSync }) {
   const s = WEEK_STATE_LABEL[sync.state];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${s.chip}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${s.chip}`}
     >
       <span className={`h-2 w-2 rounded-full ${s.dot}`} />
       {s.label}
@@ -189,10 +190,10 @@ export function WeekSyncPanel({
           {sync.state === "out_of_sync" && (
             <button
               type="button"
-              className="text-sm font-medium text-amber-800 underline"
+              className="min-h-11 text-sm font-medium text-amber-800"
               onClick={() => setDetails(true)}
             >
-              Se hva som er endret ({pending})
+              Se endringer ({pending})
             </button>
           )}
         </div>
@@ -200,7 +201,7 @@ export function WeekSyncPanel({
       {compact && sync.state === "out_of_sync" && (
         <button
           type="button"
-          className="text-sm font-medium text-amber-800 underline"
+          className="min-h-11 text-sm font-medium text-amber-800"
           onClick={() => setDetails(true)}
         >
           {pending} {pending === 1 ? "endring" : "endringer"} – se hva
@@ -213,7 +214,7 @@ export function WeekSyncPanel({
           onClick={run}
           disabled={busy}
         >
-          🛒{" "}
+          <Icon name="cart" size={20} />
           {busy
             ? "Legger inn …"
             : sync.state === "not_added"
@@ -228,7 +229,7 @@ export function WeekSyncPanel({
           onClick={() => order(true)}
           disabled={busy}
         >
-          ✓ Merk som bestilt
+          Merk som bestilt
         </button>
       )}
       {sync.state === "ordered" && (
@@ -244,11 +245,11 @@ export function WeekSyncPanel({
       {sync.openMealIds.length > 0 && (
         <button
           type="button"
-          className="btn-ghost w-full text-sm text-sky-800"
+          className="btn-ghost w-full text-sm text-stone-600"
           onClick={() => setConfirmShopped(true)}
           disabled={busy}
         >
-          ✓ Merk hele uken som handlet
+          Merk hele uken som handlet
         </button>
       )}
       {allShopped && (
@@ -290,7 +291,7 @@ export function WeekSyncPanel({
               onClick={() => shopped(true)}
               disabled={busy}
             >
-              {busy ? "Merker …" : "✓ Handlet"}
+              {busy ? "Merker …" : "Merk som handlet"}
             </button>
           </div>
           <p className="text-center text-xs text-stone-400">
@@ -382,7 +383,7 @@ function DiffList({
   const allergyCheck = useAllergyCheck();
   return (
     <section>
-      <h3 className="mb-1 font-semibold">{title}</h3>
+      <h3 className="mb-1.5 px-1 font-semibold">{title}</h3>
       <ul className="card divide-y divide-stone-100">
         {rows.map((r) => (
           <li

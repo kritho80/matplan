@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { ALLERGEN_LIST, ALLERGY_DISCLAIMER, allergenOf, isCheckboxEntry } from "@/lib/allergens";
 import { useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
@@ -89,7 +90,7 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
                 <button
                   key={r}
                   type="button"
-                  className={`flex-1 rounded-xl border px-3 py-2 text-sm ${role === r ? "border-brand-600 bg-brand-50 font-semibold text-brand-700" : "border-stone-300"}`}
+                  className={`flex-1 min-h-11 rounded-full px-3 py-2 text-sm ${role === r ? "bg-brand-600 font-semibold text-white" : "bg-fill"}`}
                   onClick={() => setRole(r)}
                 >
                   {ROLE_LABEL[r]}
@@ -115,10 +116,10 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
           </div>
         </div>
 
-        <div className="rounded-xl border border-stone-200">
+        <div className="card">
           <button
             type="button"
-            className="flex min-h-12 w-full items-center gap-3 px-3 text-left"
+            className="flex min-h-14 w-full items-center gap-3 px-4 text-left"
             aria-expanded={allergyOpen}
             onClick={() => setAllergyOpen((o) => !o)}
           >
@@ -132,9 +133,7 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
                   : "Ingen – trykk for å legge til"}
               </span>
             </span>
-            <span className="text-stone-400" aria-hidden>
-              {allergyOpen ? "▲" : "▼"}
-            </span>
+            <Icon name="down" size={18} className={`text-stone-400 transition-transform duration-300 ease-ios ${allergyOpen ? "rotate-180" : ""}`} />
           </button>
           {allergyOpen && (
         <div className="space-y-2 border-t border-stone-100 p-3">
@@ -144,13 +143,13 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
               return (
                 <label
                   key={a.id}
-                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm ${
-                    on ? "border-red-300 bg-red-50 text-red-800" : "border-stone-200"
+                  className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm ${
+                    on ? "bg-red-50 font-medium text-red-800" : "bg-stone-50"
                   }`}
                 >
                   <input
                     type="checkbox"
-                    className="h-5 w-5 accent-red-600"
+                    className="check"
                     checked={on}
                     onChange={() =>
                       setAllergies((prev) =>
@@ -176,7 +175,7 @@ function MemberForm({ member, onSaved }: { member: Member | null; onSaved: () =>
             onChange={(free) => setAllergies((prev) => [...prev.filter(isCheckboxEntry), ...free])}
             placeholder="F.eks. cøliaki, halal, erter, kiwi"
           />
-          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">⚠️ {ALLERGY_DISCLAIMER}</p>
+          <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">{ALLERGY_DISCLAIMER}</p>
         </div>
           )}
         </div>

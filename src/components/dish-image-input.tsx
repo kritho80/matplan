@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- bilder fra Supabase Storage */
 
+import { Icon } from "@/components/icon";
 import { useRef, useState } from "react";
 import { importDishImage, uploadDishImage } from "@/lib/images";
 import { isHttpUrl, useLinkPreview } from "@/lib/link-preview";
@@ -74,7 +75,7 @@ export function DishImageInput({
           referrerPolicy="no-referrer"
         />
       ) : (
-        <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl border-2 border-dashed border-stone-200 text-4xl text-stone-300">
+        <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[1.375rem] bg-fill text-4xl text-stone-300">
           {busy ? <span className="text-sm text-stone-500">{busy}</span> : "🍽"}
         </div>
       )}
@@ -82,10 +83,10 @@ export function DishImageInput({
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn-secondary py-2.5 text-sm" onClick={() => fileRef.current?.click()} disabled={!!busy}>
-          📷 Ta eller velg bilde
+          <Icon name="camera" size={18} /> Ta eller velg bilde
         </button>
         <button type="button" className="btn-secondary py-2.5 text-sm" onClick={() => setLinkOpen((o) => !o)} disabled={!!busy}>
-          🔗 Lim inn lenke
+          <Icon name="link" size={18} /> Lim inn lenke
         </button>
       </div>
       {!value && canUseRecipe && preview?.image && (

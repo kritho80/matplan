@@ -1,5 +1,7 @@
 "use client";
 
+import { Icon } from "@/components/icon";
+import { Segmented } from "@/components/segmented";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -126,26 +128,16 @@ function FamilyPageInner() {
     <>
       <PageHeader title="Familie" subtitle={family.name} />
       <div className="px-4 pt-3">
-        <div className="grid grid-cols-3 rounded-xl bg-stone-200 p-1 text-sm font-medium" role="tablist">
-          {(
-            [
-              ["familie", "Familie"],
-              ["favoritter", "Favoritter"],
-              ["historikk", "Historikk"],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={tab === k}
-              className={`min-h-10 rounded-lg ${tab === k ? "bg-white shadow-sm" : "text-stone-600"}`}
-              onClick={() => setTab(k)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          tabs
+          options={[
+            ["familie", "Familie"],
+            ["favoritter", "Favoritter"],
+            ["historikk", "Historikk"],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
       </div>
       {tab === "favoritter" && (
         <div className="px-4 pt-4 pb-6">
@@ -157,7 +149,7 @@ function FamilyPageInner() {
           <HistoryTab />
         </div>
       )}
-      <div className={`space-y-6 px-4 pt-4 ${tab === "familie" ? "" : "hidden"}`}>
+      <div className={`space-y-8 px-4 pt-5 ${tab === "familie" ? "" : "hidden"}`}>
         {isNew && (
           <div className="rounded-2xl bg-brand-50 p-4 text-sm text-brand-700">
             <strong>Familien er opprettet!</strong> Legg til allergier og preferanser, og inviter resten av familien med en lenke.
@@ -166,10 +158,10 @@ function FamilyPageInner() {
 
         <section>
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-semibold">Medlemmer</h2>
+            <h2 className="section-title px-1">Medlemmer</h2>
             {isAdult && (
               <button className="btn-ghost text-brand-700" onClick={() => setEditing("new")}>
-                + Legg til profil
+                <Icon name="plus" size={16} /> Legg til profil
               </button>
             )}
           </div>
@@ -187,10 +179,10 @@ function FamilyPageInner() {
                     <span className="block truncate text-sm text-stone-500">
                       {ROLE_LABEL[m.role]}
                       {!m.user_id && " · uten innlogging"}
-                      {m.allergies.length > 0 && <span className="text-red-600"> · Allergi: {m.allergies.join(", ")}</span>}
-                    </span>
+                      </span>
+                    {m.allergies.length > 0 && <span className="block text-sm text-red-600">Allergi: {m.allergies.join(", ")}</span>}
                   </span>
-                  <span className="text-stone-300">›</span>
+                  <Icon name="right" size={18} className="text-stone-300" />
                 </button>
               </li>
             ))}
@@ -199,8 +191,8 @@ function FamilyPageInner() {
 
         {isAdmin && (
           <section>
-            <h2 className="mb-1 font-semibold">Inviter</h2>
-            <p className="mb-3 text-sm text-stone-500">
+            <h2 className="section-title mb-1 px-1">Inviter</h2>
+            <p className="mb-3 px-1 text-sm text-stone-500">
               Vis QR-koden til den som skal bli med, eller del lenken. De skanner, skriver e-post og velger PIN. Invitasjonen varer i 14 dager.
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -245,7 +237,7 @@ function FamilyPageInner() {
         )}
 
         <section>
-          <h2 className="mb-2 font-semibold">Innstillinger</h2>
+          <h2 className="section-title mb-2 px-1">Innstillinger</h2>
           <div className="card space-y-4 p-4">
             <div>
               <label className="label" htmlFor="fname">
@@ -273,7 +265,7 @@ function FamilyPageInner() {
         </section>
 
         <section id="planlegging">
-          <h2 className="mb-2 font-semibold">Planlegging</h2>
+          <h2 className="section-title mb-2 px-1">Planlegging</h2>
           <div className="card space-y-2 p-4">
             <label className="label" htmlFor="pnotes">
               Faste regler og ønsker for hele familien
@@ -290,30 +282,30 @@ function FamilyPageInner() {
             />
             <p className="text-xs text-stone-500">
               {notesSaved
-                ? "Lagret ✓"
-                : "Brukes når AI-en planlegger middager, og i ✨-forslagene (f.eks. «taco hver fredag»)."}
+                ? "Lagret"
+                : "Brukes når AI-en planlegger middager, og i middagsforslagene (f.eks. «taco hver fredag»)."}
               {!isAdmin && " Bare administrator kan endre."}
             </p>
           </div>
         </section>
 
         <section>
-          <h2 className="mb-2 font-semibold">Basisvarer</h2>
+          <h2 className="section-title mb-2 px-1">Basisvarer</h2>
           <StaplesEditor />
         </section>
 
         <section id="varer">
-          <h2 className="mb-2 font-semibold">Våre merkevarer</h2>
+          <h2 className="section-title mb-2 px-1">Våre merkevarer</h2>
           <ProductPrefsEditor />
         </section>
 
         <section id="tilkoblinger">
-          <h2 className="mb-2 font-semibold">Tilkoblinger</h2>
+          <h2 className="section-title mb-2 px-1">Tilkoblinger</h2>
           <Connections />
         </section>
 
         <section className="pb-6">
-          <h2 className="mb-2 font-semibold">Konto</h2>
+          <h2 className="section-title mb-2 px-1">Konto</h2>
           <div className="card">
             <div className="flex items-center justify-between p-4 text-sm">
               <span className="truncate text-stone-500">{email}</span>

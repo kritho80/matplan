@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -51,21 +52,21 @@ export function StaplesEditor() {
       ) : (
         <ul className="flex flex-wrap gap-1.5">
           {staples.map((s) => (
-            <li key={s.id} className="flex items-center gap-1.5 rounded-full border border-stone-200 py-1 pr-1 pl-1.5 text-sm">
+            <li key={s.id} className="flex items-center gap-1.5 rounded-full bg-fill py-1 pr-1 pl-1.5 text-sm">
               <ProductThumb product={s.product ?? { name: s.name, image_url: null }} size={22} />
               <span>{s.name}</span>
               <button className="flex h-7 w-7 items-center justify-center rounded-full text-stone-400 active:bg-stone-100" onClick={() => remove(s)} aria-label={`Fjern ${s.name}`}>
-                ✕
+                <Icon name="close" size={16} />
               </button>
             </li>
           ))}
           {staples.length === 0 && <li className="text-sm text-stone-400">Ingen basisvarer ennå.</li>}
         </ul>
       )}
-      <div className="rounded-xl border border-stone-200">
+      <div>
         <input
-          className="w-full rounded-xl px-3 py-3 outline-none"
-          placeholder="+ Legg til basisvare, f.eks. jasminris"
+          className="input"
+          placeholder="Legg til basisvare, f.eks. jasminris"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {

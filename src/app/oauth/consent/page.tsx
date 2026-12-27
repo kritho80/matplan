@@ -63,7 +63,7 @@ function Consent() {
       {!error && !details && <p className="text-center text-stone-400">Laster …</p>}
       {details && (
         <>
-          <h1 className="text-2xl font-bold">Koble {name} til Matplan?</h1>
+          <h1 className="text-[2.125rem] leading-[1.2] font-bold tracking-[-0.022em]">Koble {name} til Matplan?</h1>
           <p className="mt-2 text-stone-600">
             {name} får tilgang til familien din i Matplan som <strong>{details.user.email}</strong>, og kan:
           </p>

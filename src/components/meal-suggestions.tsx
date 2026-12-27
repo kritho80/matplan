@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState } from "react";
 import { chooseSuggestion, clearSuggestions } from "@/lib/meal-suggestions";
 import { syncMeal } from "@/lib/week-sync";
@@ -67,8 +68,8 @@ export function DaySuggestions({
   }
 
   return (
-    <div className="px-4 pt-1 pb-3">
-      <p className="mb-2 text-xs font-semibold tracking-wide text-brand-700 uppercase">✨ Forslag fra AI – velg ett</p>
+    <div className="pt-2 pr-4 pb-2">
+      <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-brand-700"><Icon name="sparkles" size={16} /> Velg ett av forslagene</p>
       <ul className="divide-y divide-stone-100">
         {suggestions.map((s) => (
           <SuggestionCard
@@ -84,16 +85,16 @@ export function DaySuggestions({
       <label className="flex min-h-11 items-center gap-3 text-sm text-stone-700">
         <input
           type="checkbox"
-          className="h-5 w-5 accent-brand-600"
+          className="switch order-last ml-auto"
           checked={addToList}
           onChange={(e) => setAddToList(e.target.checked)}
         />
-        🛒 Legg varene i handlelisten når jeg velger
+        Legg varene i handlelisten når jeg velger
       </label>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex justify-between pt-1 text-sm">
         <button type="button" className="btn-ghost -ml-2 text-stone-500" onClick={onAddOwn}>
-          + Legg til selv
+          Legg til selv
         </button>
         <button type="button" className="btn-ghost -mr-2 text-stone-500" disabled={!!busy} onClick={dismiss}>
           Fjern forslagene
@@ -146,15 +147,15 @@ function SuggestionCard({
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2">
           <button
             type="button"
-            className="btn-primary min-h-9 px-4 py-1.5 text-sm"
+            className="btn-primary px-5 py-1.5 text-sm"
             disabled={!!busy}
             onClick={onChoose}
           >
             {busy === s.id ? "Henter …" : "Velg"}
           </button>
           {s.recipe_url && (
-            <a href={s.recipe_url} target="_blank" rel="noreferrer" className="text-sm text-brand-700 underline">
-              Vis oppskrift ↗
+            <a href={s.recipe_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-700">
+              Vis oppskrift <Icon name="external" size={14} />
             </a>
           )}
           {onRemember && <RememberButton on={remembered} busy={busy === `fav:${s.id}`} onToggle={onRemember} />}
