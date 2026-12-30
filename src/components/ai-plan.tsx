@@ -3,9 +3,11 @@
 import { Icon } from "@/components/icon";
 import { useState } from "react";
 import Link from "next/link";
+import { useFamily } from "@/components/family-provider";
 import { Segmented } from "@/components/segmented";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, isoWeek, shortDate, weekRangeLabel } from "@/lib/dates";
+import { suggestCategories, type SuggestCategoryId } from "@/lib/suggest-categories";
 import type { WeekNeeds } from "@/lib/week-plan";
 
 /**
@@ -24,22 +26,10 @@ function dayList(dates: string[]) {
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} og ${names.at(-1)}` : names[0];
 }
 
-/** Kategorier familien kan be om når AI-en skal foreslå middag til én dag. «Ingen» = AI-en velger fritt. */
-const SUGGEST_CATEGORIES = [
-  { id: "ingen", label: "Ingen", ask: "3 middager" },
-  { id: "fisk", label: "Fisk", ask: "3 middager med fisk eller sjømat" },
-  { id: "kylling", label: "Kylling", ask: "3 middager med kylling" },
-  { id: "kjott", label: "Kjøtt", ask: "3 middager med kjøtt (ikke kylling)" },
-  { id: "vegetar", label: "Vegetar", ask: "3 vegetariske middager" },
-] as const;
-
-type SuggestCategory = (typeof SUGGEST_CATEGORIES)[number]["id"];
-
-function dayPrompt(date: string, note: string | null | undefined, category: SuggestCategory) {
+function dayPrompt(date: string, note: string | null | undefined, ask = "3 middager") {
   const d = fromISO(date);
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
   const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
-  const ask = SUGGEST_CATEGORIES.find((c) => c.id === category)!.ask;
   return `Foreslå ${ask} til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
@@ -86,20 +76,47 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
   );
 }
 
-/** Forslag til én dag: velg kategori (eller ingen), så følger den med i teksten til AI-en. */
+/** Forslag til én dag: velg en av familiens kategorier (eller ingen), så følger den med i teksten til AI-en. */
 export function DayAiPanel({ date, note }: { date: string; note?: string | null }) {
-  const [category, setCategory] = useState<SuggestCategory>("ingen");
-  const prompt = dayPrompt(date, note, category);
+  const { family, isAdmin } = useFamily();
+  const categories = suggestCategories(family);
+  const [category, setCategory] = useState<SuggestCategoryId | "ingen">("ingen");
+  const chosen = categories.find((c) => c.id === category);
+  const value = chosen?.id ?? "ingen";
+  const options = [["ingen", "Ingen"] as const, ...categories.map((c) => [c.id, c.label] as const)];
+  const prompt = dayPrompt(date, note, chosen?.ask);
   return (
     <div className="space-y-3">
-      <div>
-        <p className="mb-1.5 text-sm font-medium text-stone-600">Kategori</p>
-        <Segmented
-          options={SUGGEST_CATEGORIES.map((c) => [c.id, c.label] as const)}
-          value={category}
-          onChange={setCategory}
-        />
-      </div>
+      {(categories.length > 0 || isAdmin) && (
+        <div>
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-stone-600">Kategori</p>
+            {isAdmin && (
+              <Link href="/familie#planlegging" className="btn-ghost -mr-3 text-brand-700">
+                Endre utvalg
+              </Link>
+            )}
+          </div>
+          {/* Over fem valg får ikke plass på én linje på mobil */}
+          {options.length > 5 ? (
+            <div role="group" aria-label="Kategori" className="flex flex-wrap gap-2">
+              {options.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={value === id}
+                  className={`min-h-11 rounded-full px-4 text-sm ${value === id ? "bg-brand-600 font-semibold text-white" : "bg-fill font-medium text-stone-700 active:bg-fill-pressed"}`}
+                  onClick={() => setCategory(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            categories.length > 0 && <Segmented options={options} value={value} onChange={setCategory} />
+          )}
+        </div>
+      )}
       {/* key: «Kopiert» nullstilles når teksten endres */}
       <AiPlanPanel key={prompt} prompt={prompt} />
     </div>

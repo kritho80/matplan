@@ -806,7 +806,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Lagre middagsforslag for en dag",
       description:
-        "Lagrer 2–4 middagsforslag på en dato. De vises som kort i Matplan (bilde og tid hentes fra lenken når kortet vises), og familien velger ett med «Velg». Da blir det middagen og ingrediensene hentes fra oppskriften eller rettebanken; resten forsvinner. Tidligere forslag for datoen erstattes. Ber brukeren om en kategori (fisk, kylling, kjøtt, vegetar), skal alle forslagene være i den, men aldri i strid med allergier eller diett. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse – ikke ingredienser eller tekst fra oppskriften.",
+        "Lagrer 2–4 middagsforslag på en dato. De vises som kort i Matplan (bilde og tid hentes fra lenken når kortet vises), og familien velger ett med «Velg». Da blir det middagen og ingrediensene hentes fra oppskriften eller rettebanken; resten forsvinner. Tidligere forslag for datoen erstattes. Ber brukeren om en kategori (f.eks. fisk, kylling eller pasta), skal alle forslagene være i den, men aldri i strid med allergier eller diett. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse – ikke ingredienser eller tekst fra oppskriften.",
       inputSchema: {
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato, YYYY-MM-DD"),
         suggestions: z
