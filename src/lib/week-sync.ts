@@ -213,12 +213,12 @@ export async function loadWeekData(
   const [{ data: ings }, { data: items }] = await Promise.all([
     supabase
       .from("meal_ingredients")
-      .select("*")
+      .select("*, product:products(*)")
       .in("meal_entry_id", ids)
       .order("position"),
     supabase
       .from("shopping_items")
-      .select("*, product:products(id,generic_id)")
+      .select("*, product:products(*)")
       .in("meal_entry_id", ids),
   ]);
   return {
