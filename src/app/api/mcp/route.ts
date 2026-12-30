@@ -1,6 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createMatplanServer, verifyToken } from "@/lib/server/mcp";
-import { CORS, resourceMetadataUrl } from "@/lib/server/oauth";
+import { CORS, origin, resourceMetadataUrl } from "@/lib/server/oauth";
 
 /**
  * MCP-server for familiens egen Claude (Claude → Innstillinger → Connectors → legg til egen connector).
@@ -28,7 +28,7 @@ async function handle(req: Request) {
   const session = await verifyToken(token);
   if (!session) return unauthorized(req);
 
-  const server = createMatplanServer(session.db, session.user);
+  const server = createMatplanServer(session.db, session.user, origin(req));
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

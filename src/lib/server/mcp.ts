@@ -15,6 +15,7 @@ import { isStaple } from "@/lib/staples";
 import { fetchRecipe } from "@/lib/server/recipe-page";
 import { computeWeek, loadProductPrefs, loadWeekData, shoppingProduct, syncWeek, WEEK_STATE_LABEL } from "@/lib/week-sync";
 import type { DayNote, Dish, DishRating, FamilyStaple, Member, ShoppingItem } from "@/lib/types";
+import { suggestionsPath, type AiTarget } from "@/lib/ai-request";
 import { EXTRA_SUGGESTIONS, weekNeeds } from "@/lib/week-plan";
 import { loadRatings, setRating, summarize } from "@/lib/ratings";
 
@@ -377,7 +378,15 @@ function summarizeDish(d: Dish, ratings: DishRating[] = [], bank?: Set<string>) 
   };
 }
 
-export function createMatplanServer(db: SupabaseClient, user: McpUser) {
+export function createMatplanServer(db: SupabaseClient, user: McpUser, origin: string) {
+  /** Lenken AI-en avslutter svaret med, så brukeren kommer rett til forslagene. */
+  const suggestionsLink = (target: AiTarget) => {
+    const open_url = origin + suggestionsPath(target);
+    return {
+      open_url,
+      reply_with: `Avslutt svaret med lenken [Åpne forslagene i Matplan](${open_url}), så brukeren kommer rett til dem.`,
+    };
+  };
   const server = new McpServer(
     { name: "matplan", version: "1.0.0" },
     { instructions: INSTRUCTIONS },
@@ -807,7 +816,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Lagre middagsforslag for en dag",
       description:
-        "Lagrer 2–4 middagsforslag på en dato. De vises som kort i Matplan (bilde og tid hentes fra lenken når kortet vises), og familien velger ett med «Velg». Da blir det middagen og ingrediensene hentes fra oppskriften eller rettebanken; resten forsvinner. Tidligere forslag for datoen erstattes. Ber brukeren om en kategori (f.eks. fisk, kylling eller pasta), skal alle forslagene være i den, men aldri i strid med allergier eller diett. Oppgir brukeren rester de har igjen, skal alle forslagene bruke mest mulig av dem, og reason skal si hvilke rester retten bruker. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse – ikke ingredienser eller tekst fra oppskriften.",
+        "Lagrer 2–4 middagsforslag på en dato. De vises som kort i Matplan (bilde og tid hentes fra lenken når kortet vises), og familien velger ett med «Velg». Da blir det middagen og ingrediensene hentes fra oppskriften eller rettebanken; resten forsvinner. Svaret har en lenke til forslagene (open_url): avslutt med den. Tidligere forslag for datoen erstattes. Ber brukeren om en kategori (f.eks. fisk, kylling eller pasta), skal alle forslagene være i den, men aldri i strid med allergier eller diett. Oppgir brukeren rester de har igjen, skal alle forslagene bruke mest mulig av dem, og reason skal si hvilke rester retten bruker. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse – ikke ingredienser eller tekst fra oppskriften.",
       inputSchema: {
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato, YYYY-MM-DD"),
         suggestions: z
@@ -841,6 +850,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           : {}),
         saved: rows.map((r) => ({ title: r.title, source: r.source })),
         note: "Forslagene vises nå på dagen i Matplan (Meny). Brukeren velger der.",
+        ...suggestionsLink({ kind: "day", date }),
       });
     },
   );
@@ -850,7 +860,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Lagre middagsforslag for en uke",
       description:
-        "Lagrer middagsforslag for en hel uke uten å låse dem til dager. De vises på siden «Planlegg uken» i Matplan, der familien velger dag for hvert forslag. Lagre like mange forslag som dager som trenger middag, pluss 3 ekstra (suggestions_wanted i week_planning fra get_planning_context). Tidligere ukesforslag for uken erstattes. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse.",
+        "Lagrer middagsforslag for en hel uke uten å låse dem til dager. De vises på siden «Planlegg uken» i Matplan, der familien velger dag for hvert forslag. Lagre like mange forslag som dager som trenger middag, pluss 3 ekstra (suggestions_wanted i week_planning fra get_planning_context). Svaret har en lenke til forslagene (open_url): avslutt med den. Tidligere ukesforslag for uken erstattes. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse.",
       inputSchema: {
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("En dato i uken, YYYY-MM-DD"),
         suggestions: z
@@ -898,6 +908,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
           ? { warning: `Uken trenger ${needs.wanted} forslag (${needs.open.length} dager + ${EXTRA_SUGGESTIONS}), men bare ${rows.length} er lagret. Kall verktøyet på nytt med hele listen.` }
           : {}),
         note: "Forslagene vises nå i Matplan (Meny → uken → Planlegg med AI). Brukeren velger dag der.",
+        ...suggestionsLink({ kind: "week", date: ws }),
       });
     },
   );

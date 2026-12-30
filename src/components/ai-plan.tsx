@@ -8,6 +8,7 @@ import { Segmented } from "@/components/segmented";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, isoWeek, shortDate, weekRangeLabel } from "@/lib/dates";
 import { suggestCategories, type SuggestCategoryId } from "@/lib/suggest-categories";
+import { rememberAiRequest, type AiTarget } from "@/lib/ai-request";
 import type { WeekNeeds } from "@/lib/week-plan";
 
 /**
@@ -58,18 +59,23 @@ export function dishPrompt(date: string, dish: string, note?: string | null) {
   return `Finn 3 oppskrifter på «${dish.trim()}» til ${day} ${shortDate(d)}${extra} på norske oppskriftssider med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
-export function AiPlanPanel({ prompt }: { prompt: string }) {
+/** `target` er dagen eller uken forslagene gjelder, så Matplan kan åpne dem når AI-en er ferdig. */
+export function AiPlanPanel({ prompt, target }: { prompt: string; target: AiTarget }) {
+  const { family } = useFamily();
   const [copied, setCopied] = useState(false);
   const q = encodeURIComponent(prompt);
 
+  const remember = () => rememberAiRequest(family.id, target);
+
   async function copy() {
+    remember();
     await navigator.clipboard.writeText(prompt);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-ai-plan>
       <button
         type="button"
         onClick={copy}
@@ -79,10 +85,10 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
         <span className="shrink-0 text-sm font-medium text-brand-700">{copied ? "Kopiert" : "Kopier"}</span>
       </button>
       <div className="grid grid-cols-2 gap-2">
-        <a className="btn-primary text-center" href={`https://claude.ai/new?q=${q}`} target="_blank" rel="noreferrer">
+        <a className="btn-primary text-center" href={`https://claude.ai/new?q=${q}`} target="_blank" rel="noreferrer" onClick={remember}>
           Åpne i Claude
         </a>
-        <a className="btn-secondary text-center" href={`https://chatgpt.com/?q=${q}`} target="_blank" rel="noreferrer">
+        <a className="btn-secondary text-center" href={`https://chatgpt.com/?q=${q}`} target="_blank" rel="noreferrer" onClick={remember}>
           Åpne i ChatGPT
         </a>
       </div>
@@ -148,7 +154,7 @@ function LeftoversPanel({
         />
       </div>
       {list ? (
-        <AiPlanPanel key={prompt} prompt={prompt} />
+        <AiPlanPanel key={prompt} prompt={prompt} target={{ kind: "day", date }} />
       ) : (
         <p className="text-sm text-stone-500">Skriv inn minst én ingrediens, så lager vi teksten til AI-en.</p>
       )}
@@ -198,7 +204,7 @@ function CategoryPanel({ date, note }: { date: string; note?: string | null }) {
         </div>
       )}
       {/* key: «Kopiert» nullstilles når teksten endres */}
-      <AiPlanPanel key={prompt} prompt={prompt} />
+      <AiPlanPanel key={prompt} prompt={prompt} target={{ kind: "day", date }} />
     </div>
   );
 }
@@ -224,7 +230,7 @@ export function AiPlanButton({
       <Sheet open={open} onClose={() => setOpen(false)} title="Middagsforslag fra AI">
         <p className="mb-3 text-sm text-stone-600">
           Lim inn teksten i Claude eller ChatGPT. Har du koblet Matplan til, ser AI-en allergier, preferanser og
-          rettene deres, og forslagene dukker opp her i appen.
+          rettene deres. Kom tilbake hit når den er ferdig, så åpnes forslagene av seg selv.
         </p>
         {children}
       </Sheet>
