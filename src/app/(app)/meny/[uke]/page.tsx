@@ -11,7 +11,7 @@ import { MealSheet } from "@/components/meal-sheet";
 import { Sheet } from "@/components/sheet";
 import { dishEmoji } from "@/lib/dish-categories";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
-import { AiPlanButton, dayPrompt } from "@/components/ai-plan";
+import { AiPlanButton, DayAiPanel } from "@/components/ai-plan";
 import { computeWeek } from "@/lib/week-sync";
 import { weekNeeds } from "@/lib/week-plan";
 import {
@@ -364,7 +364,9 @@ function WeekPageInner() {
                       {day.note?.no_dinner ? "Legg til middag likevel" : "Legg til middag"}
                     </button>
                     {!past && !day.note?.no_dinner && (
-                      <AiPlanButton prompt={dayPrompt(day.iso, day.note?.note)} label="Forslag" className="btn-ghost shrink-0 text-brand-700" />
+                      <AiPlanButton label="Forslag" className="btn-ghost shrink-0 text-brand-700">
+                        <DayAiPanel date={day.iso} note={day.note?.note} />
+                      </AiPlanButton>
                     )}
                   </div>
                 )}

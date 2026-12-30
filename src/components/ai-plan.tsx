@@ -3,8 +3,11 @@
 import { Icon } from "@/components/icon";
 import { useState } from "react";
 import Link from "next/link";
+import { useFamily } from "@/components/family-provider";
+import { Segmented } from "@/components/segmented";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, isoWeek, shortDate, weekRangeLabel } from "@/lib/dates";
+import { suggestCategories, type SuggestCategoryId } from "@/lib/suggest-categories";
 import type { WeekNeeds } from "@/lib/week-plan";
 
 /**
@@ -23,11 +26,11 @@ function dayList(dates: string[]) {
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} og ${names.at(-1)}` : names[0];
 }
 
-export function dayPrompt(date: string, note?: string | null) {
+function dayPrompt(date: string, note: string | null | undefined, ask = "3 middager") {
   const d = fromISO(date);
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
   const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
-  return `Foreslå 3 middager til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
+  return `Foreslå ${ask} til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
 /** Tekst til AI-en når familien vet hvilken rett de vil ha, f.eks. «pinnekjøtt». */
@@ -73,13 +76,61 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
   );
 }
 
+/** Forslag til én dag: velg en av familiens kategorier (eller ingen), så følger den med i teksten til AI-en. */
+export function DayAiPanel({ date, note }: { date: string; note?: string | null }) {
+  const { family, isAdmin } = useFamily();
+  const categories = suggestCategories(family);
+  const [category, setCategory] = useState<SuggestCategoryId | "ingen">("ingen");
+  const chosen = categories.find((c) => c.id === category);
+  const value = chosen?.id ?? "ingen";
+  const options = [["ingen", "Ingen"] as const, ...categories.map((c) => [c.id, c.label] as const)];
+  const prompt = dayPrompt(date, note, chosen?.ask);
+  return (
+    <div className="space-y-3">
+      {(categories.length > 0 || isAdmin) && (
+        <div>
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-stone-600">Kategori</p>
+            {isAdmin && (
+              <Link href="/familie#planlegging" className="btn-ghost -mr-3 text-brand-700">
+                Endre utvalg
+              </Link>
+            )}
+          </div>
+          {/* Over fem valg får ikke plass på én linje på mobil */}
+          {options.length > 5 ? (
+            <div role="group" aria-label="Kategori" className="flex flex-wrap gap-2">
+              {options.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={value === id}
+                  className={`min-h-11 rounded-full px-4 text-sm ${value === id ? "bg-brand-600 font-semibold text-white" : "bg-fill font-medium text-stone-700 active:bg-fill-pressed"}`}
+                  onClick={() => setCategory(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            categories.length > 0 && <Segmented options={options} value={value} onChange={setCategory} />
+          )}
+        </div>
+      )}
+      {/* key: «Kopiert» nullstilles når teksten endres */}
+      <AiPlanPanel key={prompt} prompt={prompt} />
+    </div>
+  );
+}
+
 /** «✨ Planlegg med AI»-knapp som åpner et bunnark med ferdig tekst. */
 export function AiPlanButton({
-  prompt,
+  children,
   label = "Planlegg med AI",
   className = "btn-tinted flex w-full items-center justify-center gap-2",
 }: {
-  prompt: string;
+  /** Innholdet i arket: AiPlanPanel eller DayAiPanel */
+  children: React.ReactNode;
   label?: string;
   className?: string;
 }) {
@@ -95,7 +146,7 @@ export function AiPlanButton({
           Lim inn teksten i Claude eller ChatGPT. Har du koblet Matplan til, ser AI-en allergier, preferanser og
           rettene deres, og forslagene dukker opp her i appen.
         </p>
-        <AiPlanPanel prompt={prompt} />
+        {children}
       </Sheet>
     </>
   );

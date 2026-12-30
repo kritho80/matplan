@@ -75,6 +75,7 @@ Kommentar per dag: sier brukeren at de skal bort, har trening e.l. en dag, lagre
 
 Forslag til én dag («foreslå middag til tirsdag»):
 - Finn 3 varierte forslag (helst minst ett fra rettebanken og ett fra en oppskriftsside) og lagre dem med suggest_dinners. Da vises de som kort på dagen i appen, med bilde, kilde og tid, og familien velger der. Ikke legg inn middagen selv med add_dinner når brukeren ber om forslag.
+- Ber brukeren om en kategori («3 middager med fisk til tirsdag»), skal alle forslagene være i den kategorien, også de fra rettebanken. Varier heller tilberedning og smak. Kategorien går foran variasjon mellom dager og faste regler for dagen, men aldri foran allergier og diett.
 - Vet familien hvilken rett de vil ha («finn oppskrifter på pinnekjøtt til lørdag»): finn 3 ulike oppskrifter på den retten (gjerne fra forskjellige oppskriftssider, les dem med get_web_recipe) og lagre dem med suggest_dinners. Når de trykker «Velg» i appen, kan varene legges rett i handlelisten.
 - En dag kan ha flere retter med hver sin oppskrift (pinnekjøtt + kålrotstappe). Legg tilbehøret inn med add_dinner og also: true.
 
@@ -805,7 +806,7 @@ export function createMatplanServer(db: SupabaseClient, user: McpUser) {
     {
       title: "Lagre middagsforslag for en dag",
       description:
-        "Lagrer 2–4 middagsforslag på en dato. De vises som kort i Matplan (bilde og tid hentes fra lenken når kortet vises), og familien velger ett med «Velg». Da blir det middagen og ingrediensene hentes fra oppskriften eller rettebanken; resten forsvinner. Tidligere forslag for datoen erstattes. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse – ikke ingredienser eller tekst fra oppskriften.",
+        "Lagrer 2–4 middagsforslag på en dato. De vises som kort i Matplan (bilde og tid hentes fra lenken når kortet vises), og familien velger ett med «Velg». Da blir det middagen og ingrediensene hentes fra oppskriften eller rettebanken; resten forsvinner. Tidligere forslag for datoen erstattes. Ber brukeren om en kategori (f.eks. fisk, kylling eller pasta), skal alle forslagene være i den, men aldri i strid med allergier eller diett. Vi lagrer bare tittel, lenke, kilde og en kort begrunnelse – ikke ingredienser eller tekst fra oppskriften.",
       inputSchema: {
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Dato, YYYY-MM-DD"),
         suggestions: z

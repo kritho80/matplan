@@ -6,7 +6,7 @@ import { StarRating, useRatings } from "@/components/star-rating";
 import { DishThumb, RecipeLinkCard } from "@/components/recipe-link-card";
 import { RememberButton, useDishFavorites } from "@/components/dish-favorites";
 import { isHttpUrl } from "@/lib/link-preview";
-import { AiPlanPanel, dayPrompt } from "@/components/ai-plan";
+import { DayAiPanel } from "@/components/ai-plan";
 import { planningNotes } from "@/lib/planning-notes";
 import { wantsQuick } from "@/lib/day-notes";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -654,7 +654,7 @@ function MealForm({
             >
               <Icon name="sparkles" size={18} /> Spør AI-en din i stedet
             </button>
-            {askAi && <AiPlanPanel prompt={dayPrompt(date, dayNote)} />}
+            {askAi && <DayAiPanel date={date} note={dayNote} />}
           </div>
         )}
         {showSuggestions && suggestions.length > 0 && (

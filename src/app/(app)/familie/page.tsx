@@ -13,6 +13,8 @@ import { SetPin } from "@/components/set-pin";
 import { QRCodeSVG } from "qrcode.react";
 import { StaplesEditor } from "@/components/staples-editor";
 import { ProductPrefsEditor } from "@/components/product-prefs-editor";
+import { saveFamilySetting } from "@/lib/family-settings";
+import { SuggestCategoriesEditor } from "@/components/suggest-categories-editor";
 import { planningNotes } from "@/lib/planning-notes";
 import { Connections } from "@/components/connections";
 import { FavoritesTab, HistoryTab } from "@/components/family-history";
@@ -74,10 +76,8 @@ function FamilyPageInner() {
 
   async function saveNotes() {
     if (notes.trim() === planningNotes(family)) return;
-    await getSupabase()
-      .from("families")
-      .update({ settings: { ...family.settings, planning_notes: notes.trim() } })
-      .eq("id", family.id);
+    const err = await saveFamilySetting(family.id, "planning_notes", notes.trim());
+    if (err) return;
     setNotesSaved(true);
     setTimeout(() => setNotesSaved(false), 2000);
     reload();
@@ -286,6 +286,9 @@ function FamilyPageInner() {
                 : "Brukes når AI-en planlegger middager, og i middagsforslagene (f.eks. «taco hver fredag»)."}
               {!isAdmin && " Bare administrator kan endre."}
             </p>
+          </div>
+          <div className="mt-3">
+            <SuggestCategoriesEditor />
           </div>
         </section>
 
