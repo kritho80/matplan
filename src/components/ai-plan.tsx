@@ -34,12 +34,20 @@ function dayPrompt(date: string, note: string | null | undefined, ask = "3 midda
   return `Foreslå ${ask} til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
-/** Tekst til AI-en når familien vil bruke opp rester. Hver linje eller hvert komma er én rest. */
-function leftoversPrompt(date: string, note: string | null | undefined, leftovers: string) {
+/**
+ * Tekst til AI-en når familien vil bruke opp rester. Hver linje eller hvert komma er én rest.
+ * `intro` sier hvor restene kommer fra (det de har nå, eller det som blir til overs av ukens innkjøp).
+ */
+export function leftoversPrompt(
+  date: string,
+  note: string | null | undefined,
+  leftovers: string,
+  intro = "Vi har igjen",
+) {
   const d = fromISO(date);
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
   const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
-  return `Foreslå 3 middager til ${day} ${shortDate(d)}${extra} med Matplan som bruker opp rester. Vi har igjen: ${leftovers}. Bruk mest mulig av restene og minst mulig nytt, skriv i begrunnelsen hvilke rester retten bruker, og lagre dem som forslag så jeg kan velge i appen.`;
+  return `Foreslå 3 middager til ${day} ${shortDate(d)}${extra} med Matplan som bruker opp rester. ${intro}: ${leftovers}. Bruk mest mulig av restene og minst mulig nytt, skriv i begrunnelsen hvilke rester retten bruker, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
 /** «kokt ris\nhalv kylling, » → «kokt ris, halv kylling» */
