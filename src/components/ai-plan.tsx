@@ -1,7 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/icon";
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useFamily } from "@/components/family-provider";
 import { Segmented } from "@/components/segmented";
@@ -31,6 +31,23 @@ function dayPrompt(date: string, note: string | null | undefined, ask = "3 midda
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
   const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
   return `Foreslå ${ask} til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
+}
+
+/** Tekst til AI-en når familien vil bruke opp rester. Hver linje eller hvert komma er én rest. */
+function leftoversPrompt(date: string, note: string | null | undefined, leftovers: string) {
+  const d = fromISO(date);
+  const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
+  const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
+  return `Foreslå 3 middager til ${day} ${shortDate(d)}${extra} med Matplan som bruker opp rester. Vi har igjen: ${leftovers}. Bruk mest mulig av restene og minst mulig nytt, skriv i begrunnelsen hvilke rester retten bruker, og lagre dem som forslag så jeg kan velge i appen.`;
+}
+
+/** «kokt ris\nhalv kylling, » → «kokt ris, halv kylling» */
+function leftoverList(text: string) {
+  return text
+    .split(/[\n,]/)
+    .map((s) => s.trim().replace(/[.\s]+$/, ""))
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** Tekst til AI-en når familien vet hvilken rett de vil ha, f.eks. «pinnekjøtt». */
@@ -76,8 +93,71 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
   );
 }
 
-/** Forslag til én dag: velg en av familiens kategorier (eller ingen), så følger den med i teksten til AI-en. */
+/** Forslag til én dag: ut fra en kategori, eller ut fra restene familien har igjen. */
 export function DayAiPanel({ date, note }: { date: string; note?: string | null }) {
+  const [mode, setMode] = useState<"kategori" | "rester">("kategori");
+  const [leftovers, setLeftovers] = useState("");
+  return (
+    <div className="space-y-4">
+      <Segmented
+        options={[
+          ["kategori", "Ny middag"],
+          ["rester", "Bruk rester"],
+        ]}
+        value={mode}
+        onChange={setMode}
+      />
+      {mode === "kategori" ? (
+        <CategoryPanel date={date} note={note} />
+      ) : (
+        <LeftoversPanel date={date} note={note} value={leftovers} onChange={setLeftovers} />
+      )}
+    </div>
+  );
+}
+
+/** Skriv hva dere har igjen, så følger det med i teksten til AI-en. Lagres ikke. */
+function LeftoversPanel({
+  date,
+  note,
+  value,
+  onChange,
+}: {
+  date: string;
+  note?: string | null;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const id = useId();
+  const list = leftoverList(value);
+  const prompt = leftoversPrompt(date, note, list);
+  return (
+    <div className="space-y-3">
+      <div>
+        <label className="label" htmlFor={id}>
+          Hva har dere igjen?
+        </label>
+        <textarea
+          id={id}
+          className="input block resize-none bg-white!"
+          rows={3}
+          maxLength={500}
+          placeholder="F.eks. kokt ris, en halv kylling, brokkoli"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+      {list ? (
+        <AiPlanPanel key={prompt} prompt={prompt} />
+      ) : (
+        <p className="text-sm text-stone-500">Skriv inn minst én ingrediens, så lager vi teksten til AI-en.</p>
+      )}
+    </div>
+  );
+}
+
+/** Velg en av familiens kategorier (eller ingen), så følger den med i teksten til AI-en. */
+function CategoryPanel({ date, note }: { date: string; note?: string | null }) {
   const { family, isAdmin } = useFamily();
   const categories = suggestCategories(family);
   const [category, setCategory] = useState<SuggestCategoryId | "ingen">("ingen");
