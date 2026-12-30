@@ -117,9 +117,9 @@ export function RecipeSearch({
         </button>
         {askAi && (
           <div className="mt-2">
-            <AiPlanPanel prompt={dishPrompt(date, q, dayNote)} />
+            <AiPlanPanel prompt={dishPrompt(date, q, dayNote)} target={{ kind: "day", date }} />
             <p className="mt-2 text-xs text-stone-500">
-              Forslagene dukker opp som kort på dagen i menyen. Trykk «Velg» på den du vil ha.
+              Kom tilbake hit når AI-en er ferdig, så åpnes forslagene av seg selv. Trykk «Velg» på den du vil ha.
             </p>
           </div>
         )}

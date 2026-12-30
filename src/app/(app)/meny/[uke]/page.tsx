@@ -1,9 +1,9 @@
 "use client";
 
 import { Icon } from "@/components/icon";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader, PrevNext } from "@/components/page-header";
@@ -13,6 +13,7 @@ import { dishEmoji } from "@/lib/dish-categories";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
 import { AiPlanButton, DayAiPanel } from "@/components/ai-plan";
 import { computeWeek } from "@/lib/week-sync";
+import { useOnVisible } from "@/lib/use-on-visible";
 import { weekNeeds } from "@/lib/week-plan";
 import {
   WEEKDAYS,
@@ -34,12 +35,19 @@ import { hostOf } from "@/lib/link-preview";
 export default function WeekPage() {
   return (
     <Suspense>
-      <WeekPageInner />
+      <WeekPageKeyed />
     </Suspense>
   );
 }
 
+/** Nye forslag fra AI-en (`n`) starter siden på nytt, så åpne ark lukkes og alt hentes igjen. */
+function WeekPageKeyed() {
+  return <WeekPageInner key={useSearchParams().get("n") ?? ""} />;
+}
+
 function WeekPageInner() {
+  // Dagen AI-en nettopp har lagret forslag til
+  const target = useSearchParams().get("forslag");
   const { family, me } = useFamily();
   const { ratings } = useRatings();
   const router = useRouter();
@@ -126,6 +134,15 @@ function WeekPageInner() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+  useOnVisible(load);
+
+  // Rull til dagen med de nye forslagene, én gang
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (loading || scrolled.current || !target || !suggestions.some((s) => s.date === target)) return;
+    scrolled.current = true;
+    document.getElementById(`dag-${target}`)?.scrollIntoView({ block: "start" });
+  }, [loading, target, suggestions]);
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -278,7 +295,8 @@ function WeekPageInner() {
           return (
             <li
               key={day.iso}
-              className={`card relative flex overflow-hidden ${
+              id={`dag-${day.iso}`}
+              className={`card relative flex scroll-mt-[calc(env(safe-area-inset-top)+4rem)] overflow-hidden ${
                 moving ? (day.iso === moving.date ? "opacity-50" : "ring-2 ring-brand-500 ring-inset") : ""
               }`}
             >
@@ -343,7 +361,8 @@ function WeekPageInner() {
                     <Icon name="right" size={18} className="text-stone-300" />
                   </button>
                 ))}
-                {day.meals.length === 0 && day.suggestions.length > 0 && (
+                {/* Har dagen middag, vises forslagene bare når familien nettopp har bedt om dem */}
+                {(day.meals.length === 0 || day.iso === target) && day.suggestions.length > 0 && (
                   <DaySuggestions
                     suggestions={day.suggestions}
                     memberId={me.id}

@@ -11,6 +11,7 @@ import { DishThumb } from "@/components/recipe-link-card";
 import { HeartButton, useDishFavorites } from "@/components/dish-favorites";
 import { chooseSuggestion } from "@/lib/meal-suggestions";
 import { syncMeal } from "@/lib/week-sync";
+import { useOnVisible } from "@/lib/use-on-visible";
 import { weekNeeds } from "@/lib/week-plan";
 import { suggestWeekDishes, type NearbyMeal } from "@/lib/suggest";
 import { planningNotes } from "@/lib/planning-notes";
@@ -104,6 +105,8 @@ function PlanWeekInner({ from }: { from: string }) {
     );
   }, [load, family.id]);
 
+  useOnVisible(load);
+
   // Forslagene fra AI-en dukker opp mens siden er åpen
   useEffect(() => {
     const supabase = getSupabase();
@@ -114,7 +117,10 @@ function PlanWeekInner({ from }: { from: string }) {
         { event: "*", schema: "public", table, filter: `family_id=eq.${family.id}` },
         () => load(),
       );
-    channel.subscribe();
+    channel.subscribe((status: string) => {
+      // Kom tilbake etter brudd: forslag kan være lagret i mellomtiden
+      if (status === "SUBSCRIBED") load();
+    });
     return () => {
       supabase.removeChannel(channel);
     };
@@ -324,7 +330,7 @@ function PlanWeekInner({ from }: { from: string }) {
                     Ett til hver dag som trenger middag, og tre ekstra å velge mellom. Forslagene dukker opp her.
                   </p>
                   <AiPlanButton label="Spør AI-en">
-                    <AiPlanPanel prompt={weekPrompt(monday, needs)} />
+                    <AiPlanPanel prompt={weekPrompt(monday, needs)} target={{ kind: "week", date: from }} />
                   </AiPlanButton>
                 </section>
               )}
@@ -362,8 +368,9 @@ function PlanWeekInner({ from }: { from: string }) {
               )}
               {hasAi && (
                 <div className="mx-4 mt-3">
-                  <AiPlanButton label="Få nye forslag" className="btn-ghost w-full text-brand-700">
-                    <AiPlanPanel prompt={weekPrompt(monday, needs)} />
+                  {/* key: arket lukkes når nye forslag kommer */}
+                  <AiPlanButton key={rows[0].id} label="Få nye forslag" className="btn-ghost w-full text-brand-700">
+                    <AiPlanPanel prompt={weekPrompt(monday, needs)} target={{ kind: "week", date: from }} />
                   </AiPlanButton>
                 </div>
               )}
