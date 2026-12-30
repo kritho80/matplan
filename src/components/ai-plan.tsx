@@ -5,16 +5,22 @@ import { useState } from "react";
 import Link from "next/link";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, isoWeek, shortDate, weekRangeLabel } from "@/lib/dates";
+import type { WeekNeeds } from "@/lib/week-plan";
 
 /**
  * Ferdig tekst til familiens egen AI (Claude/ChatGPT med Matplan koblet til).
  * Familiens faste regler står ikke her: AI-en henter dem selv via get_planning_context.
  */
-export function weekPrompt(monday: Date, planned: number) {
+export function weekPrompt(monday: Date, needs: WeekNeeds) {
   const week = `uke ${isoWeek(monday)} (${weekRangeLabel(monday)})`;
-  return planned > 0
-    ? `Foreslå middager til de ledige dagene i ${week} med Matplan, og legg uken i handlelisten når vi er enige.`
-    : `Foreslå middager for ${week} med Matplan, og legg uken i handlelisten når vi er enige.`;
+  const away = needs.away.length ? ` Vi trenger ikke middag ${dayList(needs.away)}.` : "";
+  return `Foreslå ${needs.wanted} middager for ${week} med Matplan, og lagre dem som ukesforslag så jeg kan velge dag i appen. Vi trenger middag ${dayList(needs.open)}.${away}`;
+}
+
+/** «mandag, tirsdag og fredag» */
+function dayList(dates: string[]) {
+  const names = dates.map((d) => WEEKDAYS[(fromISO(d).getDay() + 6) % 7].toLowerCase());
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} og ${names.at(-1)}` : names[0];
 }
 
 export function dayPrompt(date: string, note?: string | null) {
@@ -87,7 +93,7 @@ export function AiPlanButton({
       <Sheet open={open} onClose={() => setOpen(false)} title="Middagsforslag fra AI">
         <p className="mb-3 text-sm text-stone-600">
           Lim inn teksten i Claude eller ChatGPT. Har du koblet Matplan til, ser AI-en allergier, preferanser og
-          rettene deres, og legger middagene rett inn i menyen.
+          rettene deres, og forslagene dukker opp her i appen.
         </p>
         <AiPlanPanel prompt={prompt} />
       </Sheet>

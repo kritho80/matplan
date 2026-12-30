@@ -23,6 +23,35 @@ export type Suggestion = { dish: Dish; reason: string };
 
 const RECENT_DAYS = 14;
 
+/**
+ * Forslag fra rettebanken for en hel uke: én rett per dag som trenger middag (tar hensyn til dagen, f.eks.
+ * «taco hver fredag» og treningsdager), og så noen ekstra å velge mellom. Samme rett foreslås bare én gang.
+ */
+export function suggestWeekDishes({
+  days,
+  count,
+  nearby,
+  ...rest
+}: Omit<Parameters<typeof suggestDishes>[0], "date" | "exclude" | "quick" | "count"> & {
+  days: { date: string; quick: boolean }[];
+  count: number;
+}): (Suggestion & { date: string | null })[] {
+  const out: (Suggestion & { date: string | null })[] = [];
+  const exclude = new Set<string>();
+  const planned = [...nearby];
+  for (const { date, quick } of days) {
+    const [s] = suggestDishes({ ...rest, date, quick, nearby: planned, exclude, count: 1 });
+    if (!s) continue;
+    out.push({ ...s, date });
+    exclude.add(s.dish.id);
+    planned.push({ date, title: s.dish.name, dish_id: s.dish.id, dish: { category: s.dish.category } });
+  }
+  if (days.length && out.length < count)
+    for (const s of suggestDishes({ ...rest, date: days[0].date, nearby, exclude, count: count - out.length }))
+      out.push({ ...s, date: null });
+  return out;
+}
+
 export function dishCategory(
   d: Pick<Dish, "category" | "name">,
   ingredients: string[] = [],

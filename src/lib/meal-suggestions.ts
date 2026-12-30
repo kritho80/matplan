@@ -3,6 +3,12 @@ import { isStaple, loadStaples } from "@/lib/staples";
 import { importRecipe, recipeDraftsWithProducts } from "@/lib/recipes";
 import type { MealSuggestion } from "@/lib/types";
 
+/** Det som trengs for å gjøre et forslag om til en middag. */
+export type ChosenSuggestion = Pick<
+  MealSuggestion,
+  "family_id" | "date" | "title" | "recipe_url" | "reason" | "dish_id"
+>;
+
 type Line = { name: string; quantity: string | null; pantry?: boolean; product_id?: string | null };
 
 /**
@@ -11,8 +17,9 @@ type Line = { name: string; quantity: string | null; pantry?: boolean; product_i
  * Svarer med en feilmelding, eller { note } hvis middagen ble lagt inn uten ingredienser.
  */
 export async function chooseSuggestion(
-  s: MealSuggestion,
+  s: ChosenSuggestion,
   memberId: string,
+  source: "ai" | "manual" = "ai",
 ): Promise<{ error: string } | { note: string | null; mealId: string }> {
   const supabase = getSupabase();
   let lines: Line[] = [];
@@ -52,7 +59,7 @@ export async function chooseSuggestion(
       recipe_url: s.recipe_url,
       servings,
       notes: s.reason,
-      source: "ai",
+      source,
       dish_id: s.dish_id,
       created_by: memberId,
     })

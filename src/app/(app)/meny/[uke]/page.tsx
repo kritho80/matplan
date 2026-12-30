@@ -2,6 +2,7 @@
 
 import { Icon } from "@/components/icon";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
@@ -10,8 +11,9 @@ import { MealSheet } from "@/components/meal-sheet";
 import { Sheet } from "@/components/sheet";
 import { dishEmoji } from "@/lib/dish-categories";
 import { WeekSyncPanel, useWeekData } from "@/components/week-sync";
-import { AiPlanButton, dayPrompt, weekPrompt } from "@/components/ai-plan";
+import { AiPlanButton, dayPrompt } from "@/components/ai-plan";
 import { computeWeek } from "@/lib/week-sync";
+import { weekNeeds } from "@/lib/week-plan";
 import {
   WEEKDAYS,
   addDays,
@@ -204,6 +206,7 @@ function WeekPageInner() {
   const planned = days.filter((d) => d.meals.length > 0).length;
   // Dager merket «trenger ikke middag» (uten middag) telles ikke som ledige
   const needed = 7 - days.filter((d) => d.note?.no_dinner && !d.meals.length).length;
+  const open = weekNeeds(monday, meals, dayNotes, today).open.length;
   const isThisWeek = toISO(startOfWeek(new Date())) === from;
 
   return (
@@ -252,9 +255,11 @@ function WeekPageInner() {
           <WeekSyncPanel weekStart={from} sync={sync} onDone={reloadWeek} />
         </div>
       )}
-      {planned < needed && to >= today && (
+      {!loading && open > 0 && (
         <div className="mx-4 mb-3">
-          <AiPlanButton prompt={weekPrompt(monday, planned)} />
+          <Link href={`/meny/${from}/planlegg`} className="btn-tinted flex w-full">
+            <Icon name="sparkles" size={18} /> Planlegg med AI
+          </Link>
         </div>
       )}
       {notice && (
