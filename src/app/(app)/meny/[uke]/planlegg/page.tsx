@@ -6,7 +6,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { useFamily } from "@/components/family-provider";
 import { PageHeader } from "@/components/page-header";
 import { Icon } from "@/components/icon";
-import { AiPlanButton, weekPrompt } from "@/components/ai-plan";
+import { AiPlanButton, AiPlanPanel, weekPrompt } from "@/components/ai-plan";
 import { DishThumb } from "@/components/recipe-link-card";
 import { HeartButton, useDishFavorites } from "@/components/dish-favorites";
 import { chooseSuggestion } from "@/lib/meal-suggestions";
@@ -323,7 +323,9 @@ function PlanWeekInner({ from }: { from: string }) {
                   <p className="mt-0.5 mb-3 text-sm text-stone-600">
                     Ett til hver dag som trenger middag, og tre ekstra å velge mellom. Forslagene dukker opp her.
                   </p>
-                  <AiPlanButton prompt={weekPrompt(monday, needs)} label="Spør AI-en" />
+                  <AiPlanButton label="Spør AI-en">
+                    <AiPlanPanel prompt={weekPrompt(monday, needs)} />
+                  </AiPlanButton>
                 </section>
               )}
               {ideas.length > 0 && (
@@ -360,11 +362,9 @@ function PlanWeekInner({ from }: { from: string }) {
               )}
               {hasAi && (
                 <div className="mx-4 mt-3">
-                  <AiPlanButton
-                    prompt={weekPrompt(monday, needs)}
-                    label="Få nye forslag"
-                    className="btn-ghost w-full text-brand-700"
-                  />
+                  <AiPlanButton label="Få nye forslag" className="btn-ghost w-full text-brand-700">
+                    <AiPlanPanel prompt={weekPrompt(monday, needs)} />
+                  </AiPlanButton>
                 </div>
               )}
               {chosen.length > 0 && (

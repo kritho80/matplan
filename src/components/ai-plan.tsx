@@ -3,6 +3,7 @@
 import { Icon } from "@/components/icon";
 import { useState } from "react";
 import Link from "next/link";
+import { Segmented } from "@/components/segmented";
 import { Sheet } from "@/components/sheet";
 import { WEEKDAYS, fromISO, isoWeek, shortDate, weekRangeLabel } from "@/lib/dates";
 import type { WeekNeeds } from "@/lib/week-plan";
@@ -23,11 +24,23 @@ function dayList(dates: string[]) {
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} og ${names.at(-1)}` : names[0];
 }
 
-export function dayPrompt(date: string, note?: string | null) {
+/** Kategorier familien kan be om når AI-en skal foreslå middag til én dag. «Ingen» = AI-en velger fritt. */
+const SUGGEST_CATEGORIES = [
+  { id: "ingen", label: "Ingen", ask: "3 middager" },
+  { id: "fisk", label: "Fisk", ask: "3 middager med fisk eller sjømat" },
+  { id: "kylling", label: "Kylling", ask: "3 middager med kylling" },
+  { id: "kjott", label: "Kjøtt", ask: "3 middager med kjøtt (ikke kylling)" },
+  { id: "vegetar", label: "Vegetar", ask: "3 vegetariske middager" },
+] as const;
+
+type SuggestCategory = (typeof SUGGEST_CATEGORIES)[number]["id"];
+
+function dayPrompt(date: string, note: string | null | undefined, category: SuggestCategory) {
   const d = fromISO(date);
   const day = WEEKDAYS[(d.getDay() + 6) % 7].toLowerCase();
   const extra = note?.trim() ? ` (${note.trim().replace(/[.\s]+$/, "")})` : "";
-  return `Foreslå 3 middager til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
+  const ask = SUGGEST_CATEGORIES.find((c) => c.id === category)!.ask;
+  return `Foreslå ${ask} til ${day} ${shortDate(d)}${extra} med Matplan, og lagre dem som forslag så jeg kan velge i appen.`;
 }
 
 /** Tekst til AI-en når familien vet hvilken rett de vil ha, f.eks. «pinnekjøtt». */
@@ -73,13 +86,34 @@ export function AiPlanPanel({ prompt }: { prompt: string }) {
   );
 }
 
+/** Forslag til én dag: velg kategori (eller ingen), så følger den med i teksten til AI-en. */
+export function DayAiPanel({ date, note }: { date: string; note?: string | null }) {
+  const [category, setCategory] = useState<SuggestCategory>("ingen");
+  const prompt = dayPrompt(date, note, category);
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-stone-600">Kategori</p>
+        <Segmented
+          options={SUGGEST_CATEGORIES.map((c) => [c.id, c.label] as const)}
+          value={category}
+          onChange={setCategory}
+        />
+      </div>
+      {/* key: «Kopiert» nullstilles når teksten endres */}
+      <AiPlanPanel key={prompt} prompt={prompt} />
+    </div>
+  );
+}
+
 /** «✨ Planlegg med AI»-knapp som åpner et bunnark med ferdig tekst. */
 export function AiPlanButton({
-  prompt,
+  children,
   label = "Planlegg med AI",
   className = "btn-tinted flex w-full items-center justify-center gap-2",
 }: {
-  prompt: string;
+  /** Innholdet i arket: AiPlanPanel eller DayAiPanel */
+  children: React.ReactNode;
   label?: string;
   className?: string;
 }) {
@@ -95,7 +129,7 @@ export function AiPlanButton({
           Lim inn teksten i Claude eller ChatGPT. Har du koblet Matplan til, ser AI-en allergier, preferanser og
           rettene deres, og forslagene dukker opp her i appen.
         </p>
-        <AiPlanPanel prompt={prompt} />
+        {children}
       </Sheet>
     </>
   );
